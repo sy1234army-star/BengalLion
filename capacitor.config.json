@@ -1,0 +1,16 @@
+{
+  "appId": "com.shsecure.messenger",
+  "appName": "SH Secure Messenger",
+  "webDir": "www",
+  "android": {
+    "path": "android",
+    "backgroundColor": "#0b191e",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}

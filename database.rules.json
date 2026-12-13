@@ -1,0 +1,79 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasOnly(['publicId', 'publicIdLower', 'updatedAt'])",
+
+        "publicId": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64 && newData.val().matches(/^[A-Za-z0-9_]+$/)"
+        },
+
+        "publicIdLower": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64 && newData.val().matches(/^[a-z0-9_]+$/)"
+        },
+
+        "updatedAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+        }
+      }
+    },
+
+    "public_id_owners": {
+      "$publicIdLower": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && (!newData.exists() || newData.val() === auth.uid)))",
+        ".validate": "!newData.exists() || (newData.isString() && newData.val() === auth.uid)"
+      }
+    },
+
+    "messages": {
+      ".read": "auth != null",
+
+      "$messageId": {
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || (data.exists() && data.child('ownerUid').val() === auth.uid))",
+
+        ".validate": "!newData.exists() || (newData.hasOnly(['text', 'type', 'meta', 'sender', 'timestamp', 'ownerUid', 'version']) && newData.child('text').isString() && newData.child('text').val().length <= 11000000 && newData.child('type').isString() && newData.child('type').val().matches(/^(text|image|video|audio|file)$/) && newData.child('sender').isString() && newData.child('sender').val().length >= 1 && newData.child('sender').val().length <= 64 && newData.child('sender').val().matches(/^[A-Za-z0-9_]+$/) && newData.child('timestamp').isNumber() && newData.child('timestamp').val() <= now + 60000 && newData.child('ownerUid').isString() && newData.child('ownerUid').val() === auth.uid && newData.child('version').isNumber())",
+
+        "meta": {
+          ".validate": "newData.hasOnly(['name'])",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length <= 255"
+          }
+        }
+      }
+    },
+
+    "message_receipts": {
+      "$messageId": {
+        "$uid": {
+          ".read": "auth != null",
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "!newData.exists() || (newData.hasOnly(['state', 'timestamp']) && newData.child('state').isString() && newData.child('state').val().matches(/^(delivered|seen)$/) && newData.child('timestamp').isNumber() && newData.child('timestamp').val() <= now + 60000)"
+        }
+      }
+    },
+
+    "typing": {
+      "$publicIdLower": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('public_id_owners').child($publicIdLower).val() === auth.uid",
+        ".validate": "!newData.exists() || (newData.hasOnly(['typing', 'timestamp', 'uid']) && newData.child('typing').isBoolean() && newData.child('timestamp').isNumber() && newData.child('timestamp').val() <= now + 60000 && newData.child('uid').val() === auth.uid)"
+      }
+    },
+
+    "call_signals": {
+      "$publicIdLower": {
+        ".read": "auth != null && root.child('public_id_owners').child($publicIdLower).val() === auth.uid",
+
+        ".write": "auth != null && ((!newData.exists() && root.child('public_id_owners').child($publicIdLower).val() === auth.uid) || (newData.exists() && newData.child('fromUid').val() === auth.uid))",
+
+        ".validate": "!newData.exists() || (newData.hasOnly(['type', 'sessionId', 'from', 'to', 'fromUid', 'timestamp', 'callerId', 'callerPeerId', 'responderId', 'responderPeerId', 'video', 'reason', 'authTag']) && newData.child('type').isString() && newData.child('type').val().matches(/^(offer|ringing|accepted|camera_state|end|busy|reject|renegotiate|ice_restart)$/) && newData.child('sessionId').isString() && newData.child('sessionId').val().length >= 16 && newData.child('sessionId').val().length <= 128 && newData.child('from').isString() && newData.child('from').val().matches(/^[A-Za-z0-9_]+$/) && newData.child('to').isString() && newData.child('to').val().matches(/^[A-Za-z0-9_]+$/) && newData.child('fromUid').isString() && newData.child('fromUid').val() === auth.uid && newData.child('timestamp').isNumber() && newData.child('timestamp').val() >= now - 120000 && newData.child('timestamp').val() <= now + 60000)"
+      }
+    }
+  }
+}

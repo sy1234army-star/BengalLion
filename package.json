@@ -1,0 +1,22 @@
+{
+  "name": "sh-secure-messenger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SH Secure Messenger Capacitor Android wrapper",
+  "scripts": {
+    "cap:add:android": "cap add android",
+    "cap:sync": "cap sync android",
+    "android:debug": "cd android && ./gradlew assembleDebug",
+    "android:release": "cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/core": "9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.1"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
