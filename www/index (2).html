@@ -1,0 +1,3156 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0b191e">
+    <meta name="color-scheme" content="dark">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>SH Secure Messenger with WhatsApp Audio/Video Call</title>
+
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            -webkit-touch-callout: none;
+        }
+        html { height: 100%; width: 100%; }
+        body {
+            background-color: #0b191e;
+            color: #e0f2f1;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            height: 100dvh;
+            width: 100%;
+            overflow: hidden;
+            position: relative;
+        }
+        .header {
+            background-color: #102a32;
+            padding: 10px 12px;
+            border-bottom: 1px solid #173b45;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .header-center {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            flex: 1;
+            min-width: 0;
+        }
+        .id-status-row { display: flex; align-items: center; gap: 6px; max-width: 100%; }
+        .peer-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #ff9800;
+            display: inline-block;
+            flex-shrink: 0;
+            box-shadow: 0 0 6px rgba(255,152,0,0.8);
+            transition: background-color 0.3s, box-shadow 0.3s;
+        }
+        .peer-dot.online {
+            background-color: #00e676;
+            box-shadow: 0 0 8px rgba(0,230,118,0.9);
+        }
+        .id-status {
+            font-size: 0.82em;
+            color: #8b9eb0;
+            cursor: pointer;
+            text-decoration: underline;
+            margin-bottom: 2px;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .key-wrapper {
+            position: relative;
+            display: flex;
+            align-items: center;
+            width: 100%;
+            max-width: 220px;
+        }
+        .key-input {
+            background-color: #0b191e;
+            color: #50a2e9;
+            border: 1px solid #173b45;
+            padding: 6px 62px 6px 10px;
+            border-radius: 8px;
+            text-align: center;
+            outline: none;
+            font-weight: bold;
+            width: 100%;
+            font-size: 0.9em;
+            transition: border-color 0.3s;
+        }
+        .key-input:focus { border-color: #50a2e9; }
+        .toggle-btn {
+            position: absolute;
+            right: 8px;
+            background: none;
+            border: none;
+            color: #8b9eb0;
+            cursor: pointer;
+            padding: 0;
+            font-size: 1.1em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .gen-btn {
+            position: absolute;
+            right: 34px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 0;
+            font-size: 1.1em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.2s;
+        }
+        .gen-btn:active { transform: rotate(90deg) scale(0.9); }
+        .call-action-btn {
+            background: #164e78;
+            border: none;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.1em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .call-action-btn:active { transform: scale(0.95); }
+        .menu-btn {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1.5em;
+            cursor: pointer;
+            padding: 5px;
+            flex-shrink: 0;
+        }
+        #callOverlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            background-color: #0b141a;
+            background-image:
+                radial-gradient(rgba(255,255,255,0.03) 1px, transparent 0),
+                radial-gradient(rgba(255,255,255,0.02) 1px, transparent 0);
+            background-size: 40px 40px;
+            background-position: 0 0, 20px 20px;
+            z-index: 2500;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: center;
+            padding: max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)) 16px;
+            overflow: hidden;
+            user-select: none;
+        }
+        #minimizedCallBar {
+            display: none;
+            position: fixed;
+            top: 68px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(90deg, #00a884, #008069);
+            color: #ffffff;
+            padding: 8px 18px;
+            border-radius: 30px;
+            z-index: 2600;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.45);
+            align-items: center;
+            gap: 12px;
+            font-weight: 600;
+            font-size: 0.92em;
+            cursor: pointer;
+        }
+        #remoteVideo {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+            display: none;
+            background-color: #0b141a;
+        }
+        #localVideoWrapper {
+            width: 112px;
+            height: 156px;
+            position: absolute;
+            top: 86px;
+            right: 18px;
+            border-radius: 16px;
+            overflow: hidden;
+            border: 2px solid rgba(255,255,255,0.28);
+            background-color: #182229;
+            z-index: 15;
+            display: none;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.55);
+            transition: transform 0.2s;
+        }
+        #localVideo {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+        #localVideo.back-cam { transform: scaleX(1); }
+        .pip-flip-btn {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: rgba(0,0,0,0.55);
+            border: none;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 20;
+        }
+        .wa-call-top-bar {
+            width: 100%;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            z-index: 10;
+            padding: 4px 4px 0 4px;
+        }
+        .wa-top-icon-btn {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background-color: rgba(31,44,52,0.85);
+            border: none;
+            color: #e9edef;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            transition: transform 0.15s, background-color 0.2s;
+            flex-shrink: 0;
+        }
+        .wa-top-icon-btn:active {
+            transform: scale(0.92);
+            background-color: rgba(55,72,84,0.9);
+        }
+        .wa-call-header-info {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            flex: 1;
+            padding: 0 10px;
+            min-width: 0;
+        }
+        .wa-call-title {
+            margin: 0;
+            font-size: 1.35rem;
+            font-weight: 600;
+            color: #ffffff;
+            letter-spacing: 0.2px;
+            word-break: break-word;
+            text-shadow: 0 1px 4px rgba(0,0,0,0.6);
+        }
+        .wa-call-subtitle {
+            margin: 4px 0 0 0;
+            font-size: 0.95rem;
+            color: #8696a0;
+            font-weight: 400;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+        }
+        .wa-badge-row {
+            display: flex;
+            gap: 6px;
+            margin-top: 6px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .wa-status-chip {
+            font-size: 0.7rem;
+            background: rgba(0,168,132,0.2);
+            color: #00e676;
+            border: 1px solid rgba(0,168,132,0.45);
+            padding: 2px 8px;
+            border-radius: 12px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .wa-avatar-stage {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 5;
+            position: relative;
+            width: 100%;
+            min-height: 0;
+        }
+        .wa-avatar-circle {
+            width: 185px;
+            height: 185px;
+            border-radius: 50%;
+            background-color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.45);
+            position: relative;
+            transition: transform 0.3s ease;
+        }
+        .wa-avatar-circle.pulsing::after {
+            content: '';
+            position: absolute;
+            inset: -12px;
+            border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.15);
+            animation: waPulse 1.8s infinite ease-out;
+        }
+        @keyframes waPulse {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            100% { transform: scale(1.18); opacity: 0; }
+        }
+        .wa-bottom-panel {
+            width: 100%;
+            max-width: 410px;
+            background-color: rgba(24,34,41,0.92);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-radius: 28px;
+            padding: 22px 18px 20px 18px;
+            z-index: 10;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.45);
+            border: 1px solid rgba(255,255,255,0.05);
+            flex-shrink: 0;
+        }
+        .wa-controls-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            row-gap: 22px;
+            column-gap: 12px;
+            justify-items: center;
+            align-items: center;
+        }
+        .wa-ctrl-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+        .wa-ctrl-btn {
+            width: 58px;
+            height: 58px;
+            border-radius: 50%;
+            border: none;
+            background-color: #26343d;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.15s, color 0.2s;
+            outline: none;
+        }
+        .wa-ctrl-btn:active { transform: scale(0.92); }
+        .wa-ctrl-btn.active-toggle { background-color: #ffffff; color: #0b141a; }
+        .wa-ctrl-btn.end-call-btn { background-color: #f13b4e; color: #ffffff; }
+        .wa-ctrl-btn.end-call-btn:active { background-color: #d32f2f; }
+        .wa-ctrl-label {
+            font-size: 0.8rem;
+            color: #e9edef;
+            font-weight: 500;
+            letter-spacing: 0.2px;
+        }
+        .wa-incoming-panel {
+            display: none;
+            width: 100%;
+            max-width: 380px;
+            justify-content: space-around;
+            align-items: center;
+            padding: 18px 20px 26px 20px;
+            z-index: 12;
+            flex-shrink: 0;
+        }
+        .wa-incoming-btn-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+        .wa-inc-btn {
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            border: none;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+            transition: transform 0.15s;
+        }
+        .wa-inc-btn:active { transform: scale(0.92); }
+        .wa-inc-accept {
+            background-color: #00a884;
+            animation: acceptBounce 1.4s infinite ease-in-out;
+        }
+        .wa-inc-decline { background-color: #f13b4e; }
+        @keyframes acceptBounce {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+        #waMoreSheet {
+            display: none;
+            position: absolute;
+            bottom: 245px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: calc(100% - 36px);
+            max-width: 390px;
+            background-color: #233138;
+            border-radius: 20px;
+            padding: 12px;
+            z-index: 30;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.65);
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+        .more-menu-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 14px;
+            border-radius: 12px;
+            color: #e9edef;
+            font-size: 0.92rem;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .more-menu-item:hover, .more-menu-item:active {
+            background-color: rgba(255,255,255,0.07);
+        }
+        .more-menu-left { display: flex; align-items: center; gap: 12px; }
+        .more-badge {
+            font-size: 0.78rem;
+            padding: 3px 9px;
+            border-radius: 10px;
+            background-color: #00a884;
+            color: #fff;
+            font-weight: 600;
+        }
+        .more-badge.off { background-color: #3b4a54; color: #8696a0; }
+        #dialModal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.72);
+            z-index: 2800;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .dial-card {
+            background-color: #1f2c34;
+            width: 100%;
+            max-width: 350px;
+            border-radius: 20px;
+            padding: 22px 20px;
+            box-shadow: 0 12px 35px rgba(0,0,0,0.6);
+            border: 1px solid rgba(255,255,255,0.08);
+            text-align: center;
+        }
+        .dial-card h3 { margin: 0 0 6px; color: #e9edef; font-size: 1.15rem; }
+        .dial-card p { margin: 0 0 16px; color: #8696a0; font-size: 0.85rem; }
+        .dial-input {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 12px;
+            border: 1px solid #2a3942;
+            background-color: #111b21;
+            color: #ffffff;
+            font-size: 1rem;
+            outline: none;
+            text-align: center;
+            margin-bottom: 16px;
+        }
+        .dial-input:focus { border-color: #00a884; }
+        .dial-actions { display: flex; gap: 10px; }
+        .dial-btn {
+            flex: 1;
+            padding: 11px;
+            border-radius: 12px;
+            border: none;
+            font-weight: 600;
+            font-size: 0.95rem;
+            cursor: pointer;
+        }
+        .dial-btn.cancel { background-color: #2a3942; color: #e9edef; }
+        .dial-btn.start { background-color: #00a884; color: #ffffff; }
+        #toast {
+            visibility: hidden;
+            min-width: 200px;
+            max-width: 90vw;
+            background-color: #00A884;
+            color: #fff;
+            text-align: center;
+            border-radius: 20px;
+            padding: 10px 20px;
+            position: fixed;
+            z-index: 3000;
+            left: 50%;
+            top: 70px;
+            transform: translateX(-50%);
+            font-size: 0.9em;
+            font-weight: bold;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            opacity: 0;
+            transition: opacity 0.3s, top 0.3s;
+            pointer-events: none;
+        }
+        #toast.show { visibility: visible; top: 85px; opacity: 1; }
+        .chat-container {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background-color: #0b191e;
+            background-blend-mode: overlay;
+            min-height: 0;
+            overscroll-behavior-y: contain;
+            -webkit-overflow-scrolling: touch;
+        }
+        .message {
+            max-width: 85%;
+            padding: 8px 12px;
+            border-radius: 12px;
+            font-size: 0.95em;
+            line-height: 1.4;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            position: relative;
+            user-select: none;
+            transition: opacity 0.2s;
+            flex-shrink: 0;
+        }
+        .message:active { opacity: 0.7; }
+        .message img, .message video {
+            max-width: 100%;
+            max-height: 360px;
+            border-radius: 8px;
+            margin-top: 5px;
+            display: block;
+            object-fit: contain;
+        }
+        .file-link {
+            color: #82c4ff;
+            text-decoration: none;
+            font-weight: bold;
+            display: inline-block;
+            background: rgba(0,0,0,0.2);
+            padding: 8px 12px;
+            border-radius: 8px;
+            margin-top: 5px;
+            word-break: break-all;
+        }
+        .sent {
+            background-color: #1c4566;
+            color: #ffffff;
+            align-self: flex-end;
+            border-bottom-right-radius: 0;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+        .received {
+            background-color: #172c3b;
+            align-self: flex-start;
+            border-bottom-left-radius: 0;
+            color: #ffffff;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+        .wa-audio-player {
+            display: flex;
+            align-items: center;
+            width: 260px;
+            max-width: 100%;
+            padding: 4px 0;
+        }
+        .wa-controls { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; }
+        .wa-top-row { display: flex; align-items: center; gap: 10px; height: 35px; width: 100%; }
+        .wa-play-btn {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 22px;
+            cursor: pointer;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            flex-shrink: 0;
+            outline: none;
+        }
+        .wa-waveform-wrapper {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: center;
+            height: 100%;
+            margin-right: 8px;
+            cursor: pointer;
+            min-width: 0;
+        }
+        .wa-waveform { display: flex; align-items: center; gap: 2px; width: 100%; pointer-events: none; }
+        .wa-bar {
+            flex: 1;
+            min-width: 2px;
+            max-width: 3.5px;
+            height: 3px;
+            background-color: rgba(255,255,255,0.35);
+            border-radius: 2px;
+            transition: background-color 0.1s, height 0.3s ease;
+        }
+        .wa-progress-dot {
+            position: absolute;
+            left: 0%;
+            width: 13px;
+            height: 13px;
+            background-color: #ffffff;
+            border-radius: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 2;
+            pointer-events: none;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+        }
+        .wa-time { font-size: 0.75em; color: rgba(255,255,255,0.6); margin-top: 4px; padding-left: 42px; }
+        .input-area-wrapper {
+            display: flex;
+            align-items: flex-end;
+            padding: 10px;
+            background-color: #0b191e;
+            gap: 10px;
+            width: 100%;
+            padding-bottom: max(10px, env(safe-area-inset-bottom));
+            flex-shrink: 0;
+        }
+        .input-box {
+            display: flex;
+            flex: 1;
+            background-color: #1c2733;
+            border-radius: 25px;
+            padding: 5px 12px;
+            align-items: center;
+            min-height: 45px;
+            min-width: 0;
+        }
+        .icon-btn {
+            background: none;
+            border: none;
+            color: #8b9eb0;
+            cursor: pointer;
+            padding: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #msgInput {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: #ffffff;
+            outline: none;
+            font-size: 1.05em;
+            padding: 8px 10px 8px 5px;
+            min-width: 0;
+            width: 100%;
+        }
+        #msgInput:disabled { color: #ff5252; font-weight: bold; }
+        #fileInput, #bgInput { display: none; }
+        .mic-send-btn {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background-color: #164e78;
+            color: white;
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: all 0.2s;
+            user-select: none;
+            touch-action: none;
+        }
+        .mic-send-btn.recording {
+            background-color: #e53935;
+            transform: scale(1.2);
+            box-shadow: 0 0 10px rgba(229,57,53,0.5);
+        }
+        .icon-wrapper {
+            position: relative;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+        }
+        .btn-icon {
+            position: absolute;
+            transition: all 0.25s cubic-bezier(0.4,0,0.2,1);
+        }
+        .active-icon { opacity: 1; transform: scale(1) rotate(0deg); }
+        .hidden-icon { opacity: 0; transform: scale(0.3) rotate(-60deg); pointer-events: none; }
+
+        /* Additions retain the original palette and layout. */
+        button, input, [role="button"], [role="slider"] { font: inherit; }
+        button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+            outline: 2px solid #50a2e9;
+            outline-offset: 3px;
+        }
+        button:disabled { cursor: wait; opacity: 0.6; }
+        .header {
+            padding-top: max(10px, env(safe-area-inset-top));
+            padding-left: max(12px, env(safe-area-inset-left));
+            padding-right: max(12px, env(safe-area-inset-right));
+        }
+        .call-action-btn, .menu-btn, .icon-btn { min-width: 44px; min-height: 44px; }
+        .toggle-btn, .gen-btn { min-height: 32px; }
+        .wa-play-btn { min-height: 44px; }
+        .message-status {
+            display: block;
+            text-align: right;
+            font-size: 0.7rem;
+            color: #b9d8e7;
+            margin-top: 4px;
+        }
+        .message-status button {
+            color: #82c4ff;
+            background: none;
+            border: 0;
+            text-decoration: underline;
+            padding: 4px;
+            cursor: pointer;
+        }
+        .chat-state {
+            color: #8b9eb0;
+            align-self: center;
+            text-align: center;
+            font-size: 0.85rem;
+            padding: 18px 8px;
+        }
+        #appModal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 2900;
+            padding: 16px;
+            background: rgba(0,0,0,0.72);
+            align-items: center;
+            justify-content: center;
+        }
+        #appModalMessage { white-space: pre-wrap; overflow-wrap: anywhere; }
+        #appModalInput[hidden], [hidden] { display: none !important; }
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0,0,0,0);
+            white-space: nowrap;
+            border: 0;
+        }
+        @media (max-height: 600px) {
+            .wa-avatar-circle { width: 120px; height: 120px; }
+            .wa-avatar-circle svg { width: 120px; height: 120px; }
+            .wa-bottom-panel { padding: 12px; }
+            .wa-controls-grid { row-gap: 10px; }
+            .wa-ctrl-btn { width: 48px; height: 48px; }
+            #localVideoWrapper { width: 84px; height: 112px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="toast" role="status" aria-live="polite">✅ Action Successful!</div>
+
+    <div id="minimizedCallBar" role="button" tabindex="0" aria-label="Return to call">
+        <span>📞 Tap to return to call</span>
+        <span id="miniCallTimer">00:00</span>
+    </div>
+
+    <div id="dialModal" role="dialog" aria-modal="true" aria-labelledby="dialModalTitle">
+        <div class="dial-card">
+            <h3 id="dialModalTitle">Start WhatsApp Call</h3>
+            <p>যাকে কল করতে চান তার সঠিক User ID লিখুন (যেমন: 123 বা Tamim)</p>
+            <input type="text" id="dialTargetInput" class="dial-input"
+                   placeholder="Enter User ID..." autocomplete="off"
+                   maxlength="64" spellcheck="false" autocapitalize="none"
+                   aria-label="যাকে কল করতে চান তার User ID">
+            <div class="dial-actions">
+                <button type="button" class="dial-btn cancel" id="dialCancelBtn">Cancel</button>
+                <button type="button" class="dial-btn start" id="dialStartBtn">Call Now</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="callOverlay" role="region" aria-label="WhatsApp Audio/Video Call">
+        <video id="remoteVideo" autoplay playsinline muted aria-label="Remote video"></video>
+        <audio id="remoteAudio" autoplay playsinline></audio>
+
+        <div id="localVideoWrapper">
+            <video id="localVideo" autoplay playsinline muted aria-label="Local camera preview"></video>
+            <button type="button" class="pip-flip-btn" id="pipFlipBtn"
+                    title="Flip Front/Back Camera" aria-label="Flip Front/Back Camera">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                    <path d="M20 4h-3.17L15 2H9L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-5 11.5V13H9v2.5L5.5 12 9 8.5V11h6V8.5l3.5 3.5-3.5 3.5z"/>
+                </svg>
+            </button>
+        </div>
+
+        <div class="wa-call-top-bar">
+            <button type="button" class="wa-top-icon-btn" id="minimizeCallBtn"
+                    title="Minimize Call" aria-label="Minimize Call">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none"
+                     stroke="currentColor" stroke-width="2.2" stroke-linecap="round"
+                     stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="4 14 10 14 10 20"></polyline>
+                    <polyline points="20 10 14 10 14 4"></polyline>
+                    <line x1="14" y1="10" x2="21" y2="3"></line>
+                    <line x1="3" y1="21" x2="10" y2="14"></line>
+                </svg>
+            </button>
+
+            <div class="wa-call-header-info">
+                <h2 class="wa-call-title" id="callTargetName">Tamim</h2>
+                <p class="wa-call-subtitle" id="callState">Calling</p>
+                <div class="wa-badge-row">
+                    <span class="wa-status-chip" id="ncActiveBadge">🛡️ Noise Cancellation ON</span>
+                    <span class="wa-status-chip" id="camFacingBadge" style="display:none;">🤳 Front Cam</span>
+                </div>
+            </div>
+
+            <button type="button" class="wa-top-icon-btn" id="topRightAddBtn"
+                    title="Flip Camera / Call Info" aria-label="Flip Camera / Call Info">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                    <path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
+                </svg>
+            </button>
+        </div>
+
+        <div class="wa-avatar-stage" id="waAvatarStage">
+            <div class="wa-avatar-circle pulsing" id="waAvatarCircle">
+                <svg viewBox="0 0 200 200" width="185" height="185" aria-hidden="true">
+                    <circle cx="100" cy="100" r="100" fill="#ffffff"/>
+                    <path d="M68 65 C65 38, 128 32, 134 62 C139 75, 136 95, 130 105 C122 122, 78 122, 70 105 C64 95, 65 75, 68 65 Z" fill="#ffffff"/>
+                    <path d="M66 72 C64 44, 96 34, 125 45 C135 50, 140 62, 135 80 C133 65, 120 58, 95 60 C78 62, 72 72, 69 82 Z" fill="#cfd8dc"/>
+                    <path d="M25 190 C32 152, 62 142, 100 142 C138 142, 168 152, 175 190 L175 200 L25 200 Z" fill="#cfd8dc"/>
+                    <path d="M75 142 L100 195 L125 142 L114 138 L100 165 L86 138 Z" fill="#ffffff"/>
+                    <polygon points="95,152 105,152 107,195 93,195" fill="#dce3e6"/>
+                </svg>
+            </div>
+        </div>
+
+        <div id="waMoreSheet" role="group" aria-label="More Call Settings">
+            <div class="more-menu-item" id="menuToggleNC" role="button" tabindex="0">
+                <div class="more-menu-left">
+                    <span>🎙️</span>
+                    <span>AI Noise Cancellation</span>
+                </div>
+                <span class="more-badge" id="menuNCStatus">ON</span>
+            </div>
+            <div class="more-menu-item" id="menuFlipCam" role="button" tabindex="0">
+                <div class="more-menu-left">
+                    <span>🔄</span>
+                    <span>Camera Mode (Front / Back)</span>
+                </div>
+                <span class="more-badge" id="menuCamStatus">Front</span>
+            </div>
+            <div class="more-menu-item" id="menuToggleMirror" role="button" tabindex="0">
+                <div class="more-menu-left">
+                    <span>🪞</span>
+                    <span>Mirror Front Camera</span>
+                </div>
+                <span class="more-badge" id="menuMirrorStatus">ON</span>
+            </div>
+        </div>
+
+        <div class="wa-incoming-panel" id="incomingControlsPanel">
+            <div class="wa-incoming-btn-wrap">
+                <button type="button" class="wa-inc-btn wa-inc-decline"
+                        id="declineIncomingBtn" title="Decline" aria-label="Decline">
+                    <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true">
+                        <path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08c-.18-.17-.29-.42-.29-.7 0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/>
+                    </svg>
+                </button>
+                <span class="wa-ctrl-label">Decline</span>
+            </div>
+            <div class="wa-incoming-btn-wrap">
+                <button type="button" class="wa-inc-btn wa-inc-accept"
+                        id="acceptCallBtn" title="Accept" aria-label="Accept">
+                    <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true">
+                        <path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56-.35-.12-.74-.03-1.01.24l-1.57 1.97c-2.83-1.35-5.48-3.9-6.89-6.83l1.95-1.66c.27-.28.35-.67.24-1.02-.37-1.11-.56-2.3-.56-3.53 0-.54-.45-.99-.99-.99H4.19C3.65 3 3 3.24 3 3.99 3 13.28 10.73 21 20.01 21c.71 0 .99-.63.99-1.18v-3.45c0-.54-.45-.99-.99-.99z"/>
+                    </svg>
+                </button>
+                <span class="wa-ctrl-label">Accept</span>
+            </div>
+        </div>
+
+        <div class="wa-bottom-panel" id="activeCallControlsPanel">
+            <div class="wa-controls-grid">
+                <div class="wa-ctrl-item">
+                    <button type="button" class="wa-ctrl-btn active-toggle"
+                            id="waSpeakerBtn" title="Toggle Speaker"
+                            aria-label="Toggle Speaker" aria-pressed="true">
+                        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
+                        </svg>
+                    </button>
+                    <span class="wa-ctrl-label">Speaker</span>
+                </div>
+
+                <div class="wa-ctrl-item">
+                    <button type="button" class="wa-ctrl-btn" id="waVideoBtn"
+                            title="Toggle Front/Back Video"
+                            aria-label="Toggle Front/Back Video" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                            <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/>
+                        </svg>
+                    </button>
+                    <span class="wa-ctrl-label">Video</span>
+                </div>
+
+                <div class="wa-ctrl-item">
+                    <button type="button" class="wa-ctrl-btn" id="waMuteBtn"
+                            title="Mute Microphone" aria-label="Mute Microphone" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                            <path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3L3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/>
+                        </svg>
+                    </button>
+                    <span class="wa-ctrl-label">Mute</span>
+                </div>
+
+                <div class="wa-ctrl-item">
+                    <button type="button" class="wa-ctrl-btn" id="waMoreBtn"
+                            title="More Call Settings" aria-label="More Call Settings"
+                            aria-expanded="false" aria-controls="waMoreSheet">
+                        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                            <path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
+                        </svg>
+                    </button>
+                    <span class="wa-ctrl-label">More</span>
+                </div>
+
+                <div class="wa-ctrl-item">
+                    <button type="button" class="wa-ctrl-btn" id="waShareBtn"
+                            title="Share Screen or Flip Camera"
+                            aria-label="Share Screen or Flip Camera" aria-pressed="false">
+                        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                            <path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.11-.9-2-2-2H4c-1.11 0-2 .89-2 2v10c0 1.1.89 2 2 2H0v2h24v-2h-4zM4 16V6h16v10.01L4 16zm9-6.87v3.87h-2v-3.87H8l4-4 4 4h-3z"/>
+                        </svg>
+                    </button>
+                    <span class="wa-ctrl-label">Share</span>
+                </div>
+
+                <div class="wa-ctrl-item">
+                    <button type="button" class="wa-ctrl-btn end-call-btn"
+                            id="declineCallBtn" title="End Call" aria-label="End Call">
+                        <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">
+                            <path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08c-.18-.17-.29-.42-.29-.7 0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/>
+                        </svg>
+                    </button>
+                    <span class="wa-ctrl-label">End</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="header">
+        <button type="button" class="call-action-btn" id="audioCallBtn"
+                title="Audio Call" aria-label="Audio Call">📞</button>
+        <div class="header-center">
+            <div class="id-status-row">
+                <span class="peer-dot" id="peerStatusDot"
+                      title="Call Server Status" role="img" aria-label="Call server connecting"></span>
+                <div class="id-status" id="userIdDisplay" role="button"
+                     tabindex="0" aria-label="Change User ID">ID: Setting up...</div>
+            </div>
+            <div class="key-wrapper">
+                <input type="password" id="secretKey" class="key-input"
+                       placeholder="Set Secure Key..." autocomplete="off"
+                       spellcheck="false" autocapitalize="none"
+                       aria-label="Secret encryption key">
+                <button type="button" class="gen-btn" id="generateKeyBtn"
+                        title="Auto Generate Strong Key" aria-label="Auto Generate Strong Key">🎲</button>
+                <button type="button" class="toggle-btn" id="toggleKeyBtn"
+                        title="Show/Hide Password" aria-label="Show/Hide Password"
+                        aria-pressed="false">🔭</button>
+            </div>
+        </div>
+        <button type="button" class="call-action-btn" id="videoCallBtn"
+                title="Video Call" aria-label="Video Call">📹</button>
+        <button type="button" class="menu-btn" id="menuBtn"
+                title="Change Wallpaper" aria-label="Change Wallpaper">⋮</button>
+        <input type="file" id="bgInput" accept="image/*" aria-label="Choose wallpaper">
+    </div>
+
+    <div class="chat-container" id="chatBox" role="region" aria-label="Messages">
+        <div class="chat-state" id="chatState" role="status">মেসেজ লোড হচ্ছে…</div>
+    </div>
+
+    <div class="input-area-wrapper">
+        <div class="input-box">
+            <input type="text" id="msgInput" placeholder="Message"
+                   autocomplete="off" aria-label="Message">
+            <label for="fileInput" class="icon-btn" title="Attach File"
+                   role="button" tabindex="0" aria-label="Attach File">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+                    <path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5a2.5 2.5 0 0 1 5 0v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5a2.5 2.5 0 0 0 5 0V5c0-3.31-2.69-6-6-6S3 1.69 3 5v11.5c0 3.86 3.14 7 7 7s7-3.14 7-7V6h-1.5z"/>
+                </svg>
+            </label>
+            <input type="file" id="fileInput" accept="*/*" aria-label="Choose attachment">
+        </div>
+        <button id="actionBtn" class="mic-send-btn" type="button"
+                aria-label="Hold to record a voice message; press Enter to start or stop recording">
+            <div class="icon-wrapper">
+                <svg id="micIcon" class="btn-icon active-icon" viewBox="0 0 24 24"
+                     width="22" height="22" fill="currentColor" aria-hidden="true">
+                    <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1-1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/>
+                </svg>
+                <svg id="sendIcon" class="btn-icon hidden-icon" viewBox="0 0 24 24"
+                     width="22" height="22" fill="currentColor" aria-hidden="true">
+                    <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+                </svg>
+            </div>
+        </button>
+    </div>
+
+    <div id="appModal" role="dialog" aria-modal="true"
+         aria-labelledby="appModalTitle" aria-describedby="appModalMessage">
+        <div class="dial-card">
+            <h3 id="appModalTitle">SH Secure Messenger</h3>
+            <p id="appModalMessage"></p>
+            <input id="appModalInput" class="dial-input" type="text"
+                   autocomplete="off" spellcheck="false"
+                   aria-label="User ID" hidden>
+            <div class="dial-actions">
+                <button type="button" id="appModalCancel" class="dial-btn cancel">বাতিল</button>
+                <button type="button" id="appModalOK" class="dial-btn start">ঠিক আছে</button>
+            </div>
+        </div>
+    </div>
+
+    <noscript>
+        <div class="dial-card" style="position:fixed;inset:20px;z-index:3100;margin:auto;height:max-content;">
+            এই অ্যাপ ব্যবহার করতে JavaScript চালু করুন।
+        </div>
+    </noscript>
+<script>
+'use strict';
+
+/* SH Secure Messenger — continuation of Part 1.
+ * Existing public Firebase configuration is retained; it is not authorization.
+ * Never deploy this application with unrestricted database writes.
+ */
+(() => {
+    const $ = id => document.getElementById(id);
+    const msgInput = $('msgInput');
+    const fileInput = $('fileInput');
+    const chatBox = $('chatBox');
+    const keyInput = $('secretKey');
+    const actionBtn = $('actionBtn');
+    const bgInput = $('bgInput');
+    const toggleKeyBtn = $('toggleKeyBtn');
+    const generateKeyBtn = $('generateKeyBtn');
+    const userIdDisplay = $('userIdDisplay');
+    const peerStatusDot = $('peerStatusDot');
+    const micIconEl = $('micIcon');
+    const sendIconEl = $('sendIcon');
+    const callOverlay = $('callOverlay');
+    const minimizedCallBar = $('minimizedCallBar');
+    const miniCallTimer = $('miniCallTimer');
+    const callTargetName = $('callTargetName');
+    const callState = $('callState');
+    const waAvatarStage = $('waAvatarStage');
+    const waAvatarCircle = $('waAvatarCircle');
+    const localVideoWrapper = $('localVideoWrapper');
+    const localVideo = $('localVideo');
+    const remoteVideo = $('remoteVideo');
+    const remoteAudio = $('remoteAudio');
+    const incomingControlsPanel = $('incomingControlsPanel');
+    const activeCallControlsPanel = $('activeCallControlsPanel');
+    const acceptCallBtn = $('acceptCallBtn');
+    const declineIncomingBtn = $('declineIncomingBtn');
+    const declineCallBtn = $('declineCallBtn');
+    const waSpeakerBtn = $('waSpeakerBtn');
+    const waVideoBtn = $('waVideoBtn');
+    const waMuteBtn = $('waMuteBtn');
+    const waMoreBtn = $('waMoreBtn');
+    const waShareBtn = $('waShareBtn');
+    const waMoreSheet = $('waMoreSheet');
+    const ncActiveBadge = $('ncActiveBadge');
+    const camFacingBadge = $('camFacingBadge');
+    const menuToggleNC = $('menuToggleNC');
+    const menuNCStatus = $('menuNCStatus');
+    const menuFlipCam = $('menuFlipCam');
+    const menuCamStatus = $('menuCamStatus');
+    const menuToggleMirror = $('menuToggleMirror');
+    const menuMirrorStatus = $('menuMirrorStatus');
+    const dialModal = $('dialModal');
+    const dialModalTitle = $('dialModalTitle');
+    const dialTargetInput = $('dialTargetInput');
+    const dialCancelBtn = $('dialCancelBtn');
+    const dialStartBtn = $('dialStartBtn');
+    const MAX_FILE = 7 * 1024 * 1024;
+    const MAX_CONTENT = Math.ceil(MAX_FILE * 4 / 3) + 2048;
+    const MAX_CIPHER = 14 * 1024 * 1024;
+    const PBKDF_ITERATIONS = 210000;
+    const PEER_PREFIX = 'sh_wa_peer_v2_';
+    const OUTBOX_KEY = 'sh_encrypted_outbox_v2';
+    const subscriptions = [];
+    const messageRecords = new Map();
+    const messageDisposers = new Map();
+    const activeAudioInstances = new Set();
+    const waveformCache = new Map();
+    const outbox = new Map();
+    const messageStates = new Map();
+    const decryptedRecords = new Map();
+    const receiptWrites = new Set();
+    const toneNodes = new Set();
+    const seenSignals = new Set();
+    const recentlyEnded = new Map();
+    let allMessages = [];
+    let database = null;
+    let firebaseConnected = false;
+    let serverOffset = 0;
+    let destroyed = false;
+    let peer = null;
+    let peerGeneration = 0;
+    let reconnectTimer = null;
+    let reconnectAttempt = 0;
+    let currentCall = null;
+    let session = null;
+    let rawMicAndCamStream = null;
+    let processedOutgoingStream = null;
+    let screenShareStream = null;
+    let isCallActive = false;
+    let isVideoEnabled = false;
+    let isMuted = false;
+    let isSpeakerOn = true;
+    let isNoiseCancelEnabled = true;
+    let currentFacingMode = 'user';
+    let isMirrorFrontCam = true;
+    let activeRemoteTargetId = '';
+    let pendingCallModeIsVideo = false;
+    let incomingSignalData = null;
+    let callSeconds = 0;
+    let callTimerInterval = null;
+    let ringtoneInterval = null;
+    let callTimeoutTimer = null;
+    let callAudioCtx = null;
+    let ncHighpassFilter = null;
+    let ncLowpassFilter = null;
+    let ncCompressor = null;
+    let dspNodes = [];
+    let sharedAudioCtx = null;
+    let toastTimeout = null;
+    let isTextMode = false;
+    let lastAppliedKey = '';
+    let renderGeneration = 0;
+    let renderChain = Promise.resolve();
+    let waveformChain = Promise.resolve();
+    let outboxDB = null;
+    let flushing = false;
+    let flushAgain = false;
+    let retryTimer = null;
+    let sendBusy = false;
+    let lastSendAt = 0;
+    let modalResolve = null;
+    let modalPreviousFocus = null;
+    let dialPreviousFocus = null;
+    let cameraBusy = false;
+    let currentStream = null;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let isRecording = false;
+    let isPointerDown = false;
+    let isCancelled = false;
+    let recordingSession = null;
+    let recordingGeneration = 0;
+    let placeholderTimer = null;
+    let remoteStreamDisposer = null;
+    let receiptObserver = null;
+    let turnServers = [];
+    let turnExpiresAt = 0;
+    let loadedMessages = false;
+
+    function safeStorageGet(key) {
+        try { return localStorage.getItem(key); } catch (_) { return null; }
+    }
+    function safeStorageSet(key, value) {
+        try { localStorage.setItem(key, value); return true; } catch (_) { return false; }
+    }
+    function showToast(message) {
+        if (destroyed) return;
+        $('toast').textContent = String(message);
+        $('toast').classList.add('show');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => $('toast').classList.remove('show'), 3500);
+    }
+    function failure(error, message) {
+        console.warn(message, error && (error.code || error.name || 'error'));
+        showToast(message);
+    }
+    function now() { return Date.now() + serverOffset; }
+    function secureRandom(length) {
+        if (!window.crypto || !crypto.getRandomValues) {
+            throw new Error('Secure randomness unavailable');
+        }
+        return crypto.getRandomValues(new Uint8Array(length));
+    }
+    function randomId() {
+        return Array.from(secureRandom(16), n => n.toString(16).padStart(2, '0')).join('');
+    }
+    function sanitizeUserId(raw) {
+        return typeof raw === 'string' ? raw.trim().replace(/[^a-zA-Z0-9_]/g, '').slice(0, 64) : '';
+    }
+    function validUserId(raw) {
+        return typeof raw === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(raw);
+    }
+    function toPeerId(id) { return PEER_PREFIX + id.toLowerCase(); }
+    function fromPeerId(id) {
+        return typeof id === 'string' && id.startsWith(PEER_PREFIX)
+            ? id.slice(PEER_PREFIX.length) : '';
+    }
+    function stopTracks(stream) {
+        if (stream) stream.getTracks().forEach(track => {
+            try { track.stop(); } catch (_) {}
+        });
+    }
+    function listen(ref, event, callback, errorCallback) {
+        ref.on(event, callback, errorCallback || (e => failure(e, 'ডাটাবেসের অনুমতি বা সংযোগ পরীক্ষা করুন।')));
+        subscriptions.push(() => ref.off(event, callback));
+    }
+    function focusable(container) {
+        return Array.from(container.querySelectorAll('button,input,[tabindex="0"],a[href]'))
+            .filter(el => !el.disabled && !el.hidden && el.getClientRects().length);
+    }
+    function finishModal(value) {
+        if (!modalResolve) return;
+        const resolve = modalResolve;
+        modalResolve = null;
+        $('appModal').style.display = 'none';
+        resolve(value);
+        if (modalPreviousFocus && modalPreviousFocus.isConnected) modalPreviousFocus.focus();
+    }
+    function appDialog(message, options = {}) {
+        if (modalResolve) finishModal(null);
+        modalPreviousFocus = document.activeElement;
+        $('appModalTitle').textContent = options.title || 'SH Secure Messenger';
+        $('appModalMessage').textContent = message;
+        $('appModalInput').hidden = !options.input;
+        $('appModalInput').value = options.value || '';
+        $('appModalInput').maxLength = 64;
+        $('appModalCancel').hidden = !options.cancel;
+        $('appModal').style.display = 'flex';
+        const promise = new Promise(resolve => { modalResolve = resolve; });
+        (options.input ? $('appModalInput') : $('appModalOK')).focus();
+        return promise;
+    }
+    $('appModalOK').onclick = () => finishModal($('appModalInput').hidden ? true : $('appModalInput').value);
+    $('appModalCancel').onclick = () => finishModal(null);
+    $('appModal').addEventListener('click', e => {
+        if (e.target === $('appModal') && !$('appModalCancel').hidden) finishModal(null);
+    });
+    document.addEventListener('keydown', e => {
+        const activeModal = modalResolve ? $('appModal') : dialModal.style.display === 'flex' ? dialModal : null;
+        if (activeModal && e.key === 'Tab') {
+            const items = focusable(activeModal);
+            if (!items.length) return;
+            const index = items.indexOf(document.activeElement);
+            if (e.shiftKey && index <= 0) { e.preventDefault(); items[items.length - 1].focus(); }
+            else if (!e.shiftKey && (index === items.length - 1 || index < 0)) {
+                e.preventDefault(); items[0].focus();
+            }
+        }
+        if (e.key === 'Escape') {
+            if (modalResolve) { e.preventDefault(); finishModal(null); }
+            else if (dialModal.style.display === 'flex') closeDialModal();
+            else setMoreVisible(false);
+        }
+        if (modalResolve && e.key === 'Enter' && e.target === $('appModalInput')) {
+            e.preventDefault(); $('appModalOK').click();
+        }
+    });
+    document.querySelectorAll('[role="button"]').forEach(el => {
+        if (el.tagName === 'BUTTON') return;
+        el.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault(); el.click();
+            }
+        });
+    });
+    document.querySelector('label[for="fileInput"]').addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+    });
+
+    let myDeviceId = safeStorageGet('chat_device_id');
+    const needsIdentity = !validUserId(myDeviceId);
+    if (needsIdentity) {
+        try { myDeviceId = 'User_' + randomId().slice(0, 12); }
+        catch (_) { myDeviceId = ''; }
+    }
+    userIdDisplay.textContent = myDeviceId ? 'ID: ' + myDeviceId : 'ID: Unavailable';
+    async function changeUserId(initial = false) {
+        if (isCallActive || isRecording || isPointerDown) {
+            showToast('চলমান কল বা রেকর্ডিং শেষ করে আইডি পরিবর্তন করুন।'); return;
+        }
+        const value = await appDialog(initial
+            ? 'আপনার জন্য একটি ইউজার আইডি লিখুন (যেমন: 123 বা Tamim):'
+            : 'নতুন ইউজার আইডি লিখুন (ইংরেজি অক্ষর বা সংখ্যা, যেমন: 123 বা Tamim):',
+            { input: true, cancel: true, value: myDeviceId });
+        if (value === null) return;
+        const newId = sanitizeUserId(value);
+        if (!newId || newId !== value.trim()) {
+            showToast('বৈধ ইউজার আইডি লিখুন (ইংরেজি অক্ষর বা সংখ্যা)!'); return;
+        }
+        if (newId === myDeviceId) {
+            if (!safeStorageSet('chat_device_id', newId)) showToast('আইডি শুধু এই সেশনে থাকবে।');
+            return;
+        }
+        endCall(true);
+        myDeviceId = newId;
+        if (!safeStorageSet('chat_device_id', newId)) showToast('আইডি শুধু এই সেশনে থাকবে।');
+        userIdDisplay.textContent = 'ID: ' + myDeviceId;
+        attachSignalListener();
+        initializePeerEngine();
+        scheduleRenderAll();
+    }
+    userIdDisplay.onclick = () => { void changeUserId(); };
+
+    function initializeFirebase() {
+        try {
+            if (typeof firebase === 'undefined') throw new Error('Firebase unavailable');
+            const firebaseConfig = {
+                apiKey: 'AIzaSyBPbwfC7OL8pUtWjwjpCBcVVPha26-hQV8',
+                authDomain: 'chat-1-714ab.firebaseapp.com',
+                databaseURL: 'https://chat-1-714ab-default-rtdb.asia-southeast1.firebasedatabase.app',
+                projectId: 'chat-1-714ab',
+                storageBucket: 'chat-1-714ab.firebasestorage.app',
+                messagingSenderId: '207216330080',
+                appId: '1:207216330080:web:79464a9b3ff2dfa7e64a05'
+            };
+            if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+            database = firebase.database();
+            listen(database.ref('.info/serverTimeOffset'), 'value', snap => {
+                const offset = snap.val();
+                if (typeof offset === 'number' && Number.isFinite(offset)) serverOffset = offset;
+            });
+            listen(database.ref('.info/connected'), 'value', snap => {
+                const wasConnected = firebaseConnected;
+                firebaseConnected = snap.val() === true;
+                if (firebaseConnected) {
+                    void flushOutbox();
+                    if (!wasConnected && loadedMessages) showToast('✅ ডাটাবেস সংযোগ ফিরে এসেছে।');
+                }
+                updateChatState();
+            });
+        } catch (e) {
+            database = null;
+            failure(e, 'ডাটাবেস কানেক্টেড নেই! ইন্টারনেট চেক করুন।');
+        }
+    }
+
+    /* Message encryption: version 2 envelopes; version 1 remains readable. */
+    const encoder = new TextEncoder();
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    function requireSubtle() {
+        if (!window.isSecureContext || !window.crypto || !crypto.subtle) {
+            throw new Error('HTTPS and Web Crypto required');
+        }
+        return crypto.subtle;
+    }
+    function bytesToBase64(bytes) {
+        let output = '';
+        for (let i = 0; i < bytes.length; i += 24576) {
+            output += String.fromCharCode.apply(null, bytes.subarray(i, i + 24576));
+        }
+        return btoa(output);
+    }
+    function base64ToBytes(value, maximum) {
+        if (typeof value !== 'string' || value.length > Math.ceil(maximum * 4 / 3) + 4 ||
+            !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+            throw new Error('Invalid base64');
+        }
+        const binary = atob(value);
+        if (binary.length > maximum) throw new Error('Payload too large');
+        return Uint8Array.from(binary, c => c.charCodeAt(0));
+    }
+    async function deriveMessageKey(secret, salt) {
+        const subtle = requireSubtle();
+        const material = await subtle.importKey('raw', encoder.encode(secret), 'PBKDF2', false, ['deriveKey']);
+        return subtle.deriveKey({ name: 'PBKDF2', salt, iterations: PBKDF_ITERATIONS, hash: 'SHA-256' },
+            material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    }
+    function messageAAD(id, data) {
+        return encoder.encode(JSON.stringify(['SH-message-v2', id, data.sender, data.timestamp]));
+    }
+    function getStrongKey(rawSecret) {
+        if (typeof CryptoJS === 'undefined') throw new Error('CryptoJS unavailable');
+        return CryptoJS.SHA256(rawSecret).toString();
+    }
+    async function encryptMessage(id, content, type, meta, secret, sender) {
+        const salt = secureRandom(16);
+        const iv = secureRandom(12);
+        const data = { sender, timestamp: now(), type: 'encrypted', meta: {} };
+        const key = await deriveMessageKey(secret, salt);
+        const plaintext = encoder.encode(JSON.stringify({ content, type, meta }));
+        const encrypted = await requireSubtle().encrypt({ name: 'AES-GCM', iv, additionalData: messageAAD(id, data) }, key, plaintext);
+        data.text = JSON.stringify({ v: 2, kdf: 'PBKDF2-SHA256', iterations: PBKDF_ITERATIONS,
+            salt: bytesToBase64(salt), iv: bytesToBase64(iv), ct: bytesToBase64(new Uint8Array(encrypted)) });
+        return data;
+    }
+    async function decryptMessage(id, data, secret) {
+        if (!secret || !data || typeof data.text !== 'string' || data.text.length > MAX_CIPHER) {
+            throw new Error('No key or invalid ciphertext');
+        }
+        if (data.text.startsWith('{')) {
+            const envelope = JSON.parse(data.text);
+            if (envelope.v !== 2 || envelope.kdf !== 'PBKDF2-SHA256' || envelope.iterations !== PBKDF_ITERATIONS ||
+                !validUserId(data.sender) || !Number.isFinite(data.timestamp)) throw new Error('Invalid envelope');
+            const salt = base64ToBytes(envelope.salt, 16);
+            const iv = base64ToBytes(envelope.iv, 12);
+            if (salt.length !== 16 || iv.length !== 12) throw new Error('Invalid nonce');
+            const key = await deriveMessageKey(secret, salt);
+            const clear = await requireSubtle().decrypt({ name: 'AES-GCM', iv, additionalData: messageAAD(id, data) },
+                key, base64ToBytes(envelope.ct, MAX_CIPHER));
+            const payload = JSON.parse(decoder.decode(clear));
+            if (!payload || typeof payload.content !== 'string' || payload.content.length > MAX_CONTENT ||
+                !['text', 'image', 'video', 'audio', 'file'].includes(payload.type)) throw new Error('Invalid payload');
+            return { content: payload.content, type: payload.type, meta: payload.meta || {}, authenticated: true };
+        }
+        const content = CryptoJS.AES.decrypt(data.text, getStrongKey(secret)).toString(CryptoJS.enc.Utf8);
+        if (!content || content.length > MAX_CONTENT) throw new Error('Wrong key');
+        return { content, type: data.type, meta: data.meta || {}, authenticated: false };
+    }
+
+    /* Ciphertext-only durable outbox: IndexedDB, then bounded storage fallback. */
+    async function openOutbox() {
+        try {
+            outboxDB = await new Promise((resolve, reject) => {
+                const request = indexedDB.open('sh_secure_messenger_v2', 1);
+                request.onupgradeneeded = () => {
+                    if (!request.result.objectStoreNames.contains('outbox')) request.result.createObjectStore('outbox', { keyPath: 'id' });
+                };
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+                request.onblocked = () => reject(new Error('Storage blocked'));
+            });
+            outboxDB.onversionchange = () => { outboxDB.close(); outboxDB = null; };
+            const rows = await new Promise((resolve, reject) => {
+                const tx = outboxDB.transaction('outbox', 'readonly');
+                const request = tx.objectStore('outbox').getAll();
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            rows.forEach(row => {
+                if (validQueueRow(row)) outbox.set(row.id, row);
+            });
+        } catch (_) { outboxDB = null; }
+        try {
+            const saved = JSON.parse(safeStorageGet(OUTBOX_KEY) || '[]');
+            if (Array.isArray(saved)) saved.slice(0, 100).forEach(row => {
+                if (validQueueRow(row) && !outbox.has(row.id)) outbox.set(row.id, row);
+            });
+        } catch (_) {}
+        outbox.forEach(row => {
+            messageRecords.set(row.id, row.data);
+            messageStates.set(row.id, 'pending');
+        });
+    }
+    function validQueueRow(row) {
+        return row && typeof row.id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(row.id) && row.data &&
+            typeof row.data.text === 'string' && row.data.text.length <= MAX_CIPHER && validUserId(row.data.sender);
+    }
+    async function persistOutboxRow(row) {
+        if (outboxDB) {
+            try {
+                await new Promise((resolve, reject) => {
+                    const tx = outboxDB.transaction('outbox', 'readwrite');
+                    tx.objectStore('outbox').put(row);
+                    tx.oncomplete = resolve;
+                    tx.onerror = () => reject(tx.error);
+                    tx.onabort = () => reject(tx.error);
+                });
+                return true;
+            } catch (_) {}
+        }
+        const rows = Array.from(outbox.values()).filter(item => item.id !== row.id);
+        rows.push(row);
+        return safeStorageSet(OUTBOX_KEY, JSON.stringify(rows));
+    }
+    async function removeOutboxRow(id) {
+        outbox.delete(id);
+        if (outboxDB) {
+            try {
+                await new Promise((resolve, reject) => {
+                    const tx = outboxDB.transaction('outbox', 'readwrite');
+                    tx.objectStore('outbox').delete(id);
+                    tx.oncomplete = resolve;
+                    tx.onerror = () => reject(tx.error);
+                    tx.onabort = () => reject(tx.error);
+                });
+            } catch (_) { showToast('পাঠানো হয়েছে; স্থানীয় কিউ পরিষ্কার করা যায়নি।'); }
+        }
+        safeStorageSet(OUTBOX_KEY, JSON.stringify(Array.from(outbox.values())));
+    }
+    async function flushOutbox() {
+        if (flushing) { flushAgain = true; return; }
+        if (!database || !firebaseConnected || destroyed) return;
+        flushing = true;
+        try {
+            for (const row of Array.from(outbox.values())) {
+                if (!firebaseConnected || destroyed) break;
+                if (row.data.sender !== myDeviceId) continue;
+                messageStates.set(row.id, 'pending');
+                refreshMessageStatus(row.id);
+                try {
+                    const result = await database.ref('messages/' + row.id).transaction(existing => {
+                        if (existing === null) return row.data;
+                        if (existing && existing.text === row.data.text && existing.sender === row.data.sender &&
+                            existing.timestamp === row.data.timestamp) return existing;
+                        return;
+                    }, undefined, false);
+                    if (!result.committed) throw new Error('Message ID conflict');
+                    messageStates.set(row.id, 'sent');
+                    await removeOutboxRow(row.id);
+                } catch (e) {
+                    messageStates.set(row.id, 'failed');
+                    failure(e, 'মেসেজ পাঠানো যায়নি! Retry চাপুন; ফাইলের সাইজ ও ডাটাবেসের অনুমতি পরীক্ষা করুন।');
+                    refreshMessageStatus(row.id);
+                    break;
+                }
+                refreshMessageStatus(row.id);
+            }
+        } finally {
+            flushing = false;
+            if (flushAgain) { flushAgain = false; void flushOutbox(); }
+            clearTimeout(retryTimer);
+            if (outbox.size && !destroyed) retryTimer = setTimeout(() => { void flushOutbox(); }, 15000);
+        }
+    }
+    async function sendData(content, type, meta = {}, explicitSecret) {
+        if (!database) { showToast('ডাটাবেস কানেক্টেড নেই! ইন্টারনেট চেক করুন।'); return false; }
+        const secret = explicitSecret === undefined ? keyInput.value.trim() : explicitSecret;
+        if (!secret) {
+            showToast('এনক্রিপ্ট করার জন্য উপরে একটি Secret Key দিন!'); keyInput.focus(); return false;
+        }
+        if (typeof content !== 'string' || !content || content.length > MAX_CONTENT || !validUserId(myDeviceId)) return false;
+        if (outbox.size >= 100) { showToast('কিউ পূর্ণ। আগের মেসেজ পাঠানো শেষ হতে দিন।'); return false; }
+        if (sendBusy || Date.now() - lastSendAt < 500) { showToast('একটু অপেক্ষা করে আবার পাঠান।'); return false; }
+        sendBusy = true;
+        try {
+            requireSubtle();
+            if (explicitSecret === undefined && secret !== lastAppliedKey) applySecretKey(false);
+            const id = database.ref('messages').push().key;
+            const data = await encryptMessage(id, content, type, meta, secret, myDeviceId);
+            if (destroyed) return false;
+            const row = { id, data };
+            outbox.set(id, row);
+            const durable = await persistOutboxRow(row);
+            if (!durable) showToast('⚠️ স্থানীয় স্টোরেজ পূর্ণ বা বন্ধ। এই মেসেজের কিউ শুধু বর্তমান ট্যাবে থাকবে।');
+            messageRecords.set(id, data);
+            messageStates.set(id, 'pending');
+            lastSendAt = Date.now();
+            queueRender(id, true);
+            void flushOutbox();
+            return true;
+        } catch (e) {
+            failure(e, 'এনক্রিপশন ব্যর্থ হয়েছে! HTTPS, ব্রাউজার সাপোর্ট ও ফাইলের সাইজ পরীক্ষা করুন।');
+            return false;
+        } finally { sendBusy = false; }
+    }
+    async function sendTextMessage() {
+        const text = msgInput.value.trim();
+        if (!text || msgInput.disabled) return;
+        if (await sendData(text, 'text')) {
+            if (msgInput.value.trim() === text) msgInput.value = '';
+            updateActionIconState();
+        }
+    }
+    function updateActionIconState() {
+        isTextMode = !!msgInput.value.trim();
+        micIconEl.classList.toggle('active-icon', !isTextMode);
+        micIconEl.classList.toggle('hidden-icon', isTextMode);
+        sendIconEl.classList.toggle('active-icon', isTextMode);
+        sendIconEl.classList.toggle('hidden-icon', !isTextMode);
+        actionBtn.setAttribute('aria-label', isTextMode ? 'Send message' : 'Hold to record; Enter starts or stops recording');
+    }
+    msgInput.addEventListener('input', updateActionIconState);
+    msgInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); void sendTextMessage(); }
+    });
+    function readAsDataURL(blob) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.onabort = () => reject(new Error('Read cancelled'));
+            reader.readAsDataURL(blob);
+        });
+    }
+    fileInput.addEventListener('change', async e => {
+        const file = e.target.files && e.target.files[0];
+        fileInput.value = '';
+        if (!file) return;
+        if (file.size > MAX_FILE) { showToast('ফাইলটি অনেক বড়! সর্বোচ্চ 7MB আকারের ফাইল পাঠানো যাবে।'); return; }
+        const secret = keyInput.value.trim();
+        try {
+            const dataURL = await readAsDataURL(file);
+            let type = 'file';
+            if (/^image\/(png|jpeg|gif|webp|avif|bmp)$/i.test(file.type)) type = 'image';
+            else if (file.type.startsWith('video/')) type = 'video';
+            else if (file.type.startsWith('audio/')) type = 'audio';
+            await sendData(dataURL, type, { name: file.name.slice(0, 255) }, secret);
+        } catch (err) { failure(err, 'ফাইলটি পড়া যায়নি।'); }
+    });
+
+    function generateQuantumProofKey() {
+        const eng = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+        const num = '0123456789';
+        const sym = "!@#$%^&*()_+-=[]{}|;':,./<>?~`";
+        const ben = 'অআইঈউঊঋএঐওঔকখগঘঙচছজঝঞটঠডঢণতথদধনপফবভমযরলশষসহড়ঢ়য়ৎংঃঁ';
+        const chi = '一二三四五六七八九十百千万上下左右中大小男女日月水火木金土天地';
+        const greek = 'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩαβγδεζηθικλμνξοπρστυφχψω';
+        const chars = Array.from(eng + num + sym + ben + chi + greek);
+        const limit = Math.floor(65536 / chars.length) * chars.length;
+        let result = '';
+        while (Array.from(result).length < 50) {
+            const bytes = secureRandom(2);
+            const value = bytes[0] * 256 + bytes[1];
+            if (value < limit) result += chars[value % chars.length];
+        }
+        return result;
+    }
+    generateKeyBtn.addEventListener('click', async () => {
+        try {
+            const strongKey = generateQuantumProofKey();
+            keyInput.value = strongKey;
+            keyInput.type = 'text';
+            toggleKeyBtn.style.opacity = '0.5';
+            toggleKeyBtn.setAttribute('aria-pressed', 'true');
+            applySecretKey(false);
+            try {
+                if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('Clipboard unavailable');
+                await navigator.clipboard.writeText(strongKey);
+                showToast('✅ 50-Char Key Copied!');
+            } catch (_) { showToast('✅ Generated! Please copy manually.'); }
+        } catch (e) { failure(e, 'নিরাপদ কী তৈরি করা যাচ্ছে না। HTTPS ও আধুনিক ব্রাউজার ব্যবহার করুন।'); }
+    });
+    function applySecretKey(showNotification = true) {
+        const secret = keyInput.value.trim();
+        if (secret === lastAppliedKey) return;
+        lastAppliedKey = secret;
+        cleanupAllChatAudio();
+        waveformCache.clear();
+        decryptedRecords.clear();
+        scheduleRenderAll();
+        if (secret && showNotification) showToast('✅ Secret Key Applied!');
+    }
+    keyInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); applySecretKey(true); keyInput.blur(); }
+    });
+    keyInput.addEventListener('blur', () => applySecretKey(true));
+    toggleKeyBtn.addEventListener('click', () => {
+        const show = keyInput.type === 'password';
+        keyInput.type = show ? 'text' : 'password';
+        toggleKeyBtn.style.opacity = show ? '0.5' : '1';
+        toggleKeyBtn.setAttribute('aria-pressed', String(show));
+    });
+
+    function parseDataURL(value) {
+        if (typeof value !== 'string' || value.length > MAX_CONTENT) throw new Error('Invalid data URL');
+        const match = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+)?(?:;[a-z0-9=.+_-]+)*;base64,([A-Za-z0-9+/=]*)$/i.exec(value);
+        if (!match) throw new Error('Invalid media encoding');
+        return { mime: (match[1] || 'application/octet-stream').toLowerCase(), bytes: base64ToBytes(match[2], MAX_FILE) };
+    }
+    function isSafeDataUrl(value, prefix) {
+        try {
+            const parsed = parseDataURL(value);
+            if (prefix === 'data:image/') return /^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(parsed.mime);
+            if (prefix === 'data:video/') return /^video\/(mp4|webm|ogg|quicktime|3gpp|x-matroska)$/.test(parsed.mime);
+            if (prefix === 'data:audio/') return /^audio\/(webm|ogg|mp4|mpeg|wav|x-wav|aac|flac|3gpp|opus)$/.test(parsed.mime) || parsed.mime === 'video/webm';
+            return prefix === 'data:';
+        } catch (_) { return false; }
+    }
+    function applyWallpaperToChat(dataURL) {
+        if (!isSafeDataUrl(dataURL, 'data:image/')) return;
+        chatBox.style.backgroundImage = 'url("' + dataURL + '")';
+        chatBox.style.backgroundSize = 'cover';
+        chatBox.style.backgroundPosition = 'center';
+        chatBox.style.backgroundColor = 'transparent';
+    }
+    const savedWallpaper = safeStorageGet('chat_wallpaper');
+    if (savedWallpaper) applyWallpaperToChat(savedWallpaper);
+    $('menuBtn').onclick = () => bgInput.click();
+    bgInput.addEventListener('change', async e => {
+        const file = e.target.files && e.target.files[0];
+        bgInput.value = '';
+        if (!file) return;
+        if (file.size > MAX_FILE || !/^image\/(png|jpeg|gif|webp|avif|bmp)$/i.test(file.type)) {
+            showToast('সর্বোচ্চ 7MB আকারের PNG, JPEG বা অন্য সমর্থিত ছবি দিন।'); return;
+        }
+        try {
+            const raw = await readAsDataURL(file);
+            const image = await new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error('Image decode failed'));
+                img.src = raw;
+            });
+            if (!image.width || !image.height || image.width * image.height > 32000000) throw new Error('Image dimensions too large');
+            const ratio = Math.min(1, 1280 / Math.max(image.width, image.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.width * ratio));
+            canvas.height = Math.max(1, Math.round(image.height * ratio));
+            const context = canvas.getContext('2d');
+            if (!context) throw new Error('Canvas unavailable');
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            const compressed = canvas.toDataURL('image/jpeg', 0.75);
+            applyWallpaperToChat(compressed);
+            showToast(safeStorageSet('chat_wallpaper', compressed) ? '✅ Wallpaper Updated!' : '✅ Wallpaper Set (Session Only)');
+            canvas.width = canvas.height = 1;
+        } catch (err) { failure(err, 'ওয়ালপেপার সেট করা যায়নি। ছোট একটি ছবি দিন।'); }
+    });
+
+    /* Voice recording: every recording owns its stream, chunks and callbacks. */
+    function getSupportedAudioMimeType() {
+        if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+        return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/aac']
+            .find(type => MediaRecorder.isTypeSupported(type)) || '';
+    }
+    function stopMediaStreamTracks() {
+        stopTracks(currentStream); currentStream = null;
+    }
+    async function startRecording(e) {
+        if (e && e.button !== undefined && e.button !== 0) return;
+        if (e && e.cancelable) e.preventDefault();
+        if (isTextMode) { void sendTextMessage(); return; }
+        if (isCallActive) { showToast('কল চলাকালে ভয়েস নোট রেকর্ড করা যাবে না।'); return; }
+        const secret = keyInput.value.trim();
+        if (!secret) { showToast('ভয়েস পাঠাতে প্রথমে উপরে একটি Secret Key দিন!'); keyInput.focus(); return; }
+        if (isPointerDown || recordingSession) return;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+            showToast('এই ব্রাউজারে ভয়েস রেকর্ডিং সাপোর্ট নেই। HTTPS ব্যবহার করুন।'); return;
+        }
+        clearTimeout(placeholderTimer);
+        const token = ++recordingGeneration;
+        isPointerDown = true;
+        isCancelled = false;
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: {
+                echoCancellation: true, noiseSuppression: true, autoGainControl: true
+            } });
+            if (destroyed || !isPointerDown || token !== recordingGeneration) { stopTracks(stream); return; }
+            const preferred = getSupportedAudioMimeType();
+            let recorder;
+            try { recorder = preferred ? new MediaRecorder(stream, { mimeType: preferred }) : new MediaRecorder(stream); }
+            catch (err) { stopTracks(stream); throw err; }
+            const record = { stream, recorder, chunks: [], bytes: 0, cancelled: false, secret, token, timer: null };
+            recordingSession = record;
+            currentStream = stream;
+            mediaRecorder = recorder;
+            audioChunks = record.chunks;
+            recorder.addEventListener('dataavailable', event => {
+                if (!event.data || !event.data.size) return;
+                record.bytes += event.data.size;
+                if (record.bytes > MAX_FILE) {
+                    record.cancelled = true;
+                    showToast('ভয়েস নোটের সর্বোচ্চ সাইজ 7MB।');
+                    stopRecording();
+                } else record.chunks.push(event.data);
+            });
+            recorder.addEventListener('error', err => {
+                record.cancelled = true;
+                failure(err, 'ভয়েস রেকর্ডিং ব্যর্থ হয়েছে।');
+                stopRecording();
+            });
+            recorder.addEventListener('stop', async () => {
+                clearTimeout(record.timer);
+                stopTracks(record.stream);
+                if (recordingSession === record) {
+                    recordingSession = null; currentStream = null; mediaRecorder = null; audioChunks = [];
+                    resetRecordingUI(record.cancelled);
+                }
+                if (record.cancelled || destroyed) return;
+                const blob = new Blob(record.chunks, { type: recorder.mimeType || preferred || 'audio/webm' });
+                record.chunks.length = 0;
+                if (blob.size <= 200 || blob.size > MAX_FILE) return;
+                try { await sendData(await readAsDataURL(blob), 'audio', { name: 'Voice Note' }, record.secret); }
+                catch (err) { failure(err, 'ভয়েস নোট পাঠানো যায়নি।'); }
+                record.secret = '';
+            });
+            recorder.start(1000);
+            isRecording = true;
+            actionBtn.classList.add('recording');
+            msgInput.disabled = true;
+            msgInput.value = '';
+            msgInput.placeholder = '🔴 Recording... (Swipe to cancel)';
+            record.timer = setTimeout(() => {
+                if (recordingSession === record) { showToast('সর্বোচ্চ ৫ মিনিট রেকর্ড করা যাবে।'); stopRecording(); }
+            }, 300000);
+        } catch (err) {
+            if (token === recordingGeneration) {
+                isPointerDown = false;
+                stopMediaStreamTracks();
+                resetRecordingUI(false);
+                failure(err, 'মাইক্রোফোনের পারমিশন দেওয়া হয়নি! ব্রাউজারে Allow করুন।');
+            }
+        }
+    }
+    function resetRecordingUI(cancelled) {
+        isRecording = false;
+        isPointerDown = false;
+        actionBtn.classList.remove('recording');
+        msgInput.disabled = false;
+        msgInput.placeholder = cancelled ? '❌ Cancelled' : 'Message';
+        clearTimeout(placeholderTimer);
+        if (cancelled) placeholderTimer = setTimeout(() => {
+            if (!isRecording) msgInput.placeholder = 'Message';
+        }, 1500);
+        updateActionIconState();
+    }
+    function stopRecording(e) {
+        if (e && e.cancelable) e.preventDefault();
+        isPointerDown = false;
+        ++recordingGeneration;
+        const record = recordingSession;
+        if (!record) { resetRecordingUI(isCancelled); return; }
+        record.cancelled = record.cancelled || isCancelled;
+        clearTimeout(record.timer);
+        resetRecordingUI(record.cancelled);
+        if (record.recorder.state !== 'inactive') {
+            try { record.recorder.stop(); }
+            catch (_) { stopTracks(record.stream); recordingSession = null; currentStream = null; }
+        } else { stopTracks(record.stream); recordingSession = null; currentStream = null; }
+    }
+    function cancelOnSwipe(e) {
+        if (!isPointerDown && !isRecording) return;
+        const point = e.touches && e.touches[0] ? e.touches[0] : e;
+        const rect = actionBtn.getBoundingClientRect();
+        if (point.clientX < rect.left - 35 || point.clientY < rect.top - 35) {
+            isCancelled = true; stopRecording(e);
+        }
+    }
+    if ('PointerEvent' in window) {
+        actionBtn.addEventListener('pointerdown', e => {
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            try { actionBtn.setPointerCapture(e.pointerId); } catch (_) {}
+            void startRecording(e);
+        });
+        actionBtn.addEventListener('pointermove', cancelOnSwipe);
+        window.addEventListener('pointerup', e => { if (isPointerDown || isRecording) stopRecording(e); });
+        window.addEventListener('pointercancel', e => {
+            if (isPointerDown || isRecording) { isCancelled = true; stopRecording(e); }
+        });
+        actionBtn.addEventListener('pointerleave', e => {
+            if (e.pointerType === 'mouse' && (isPointerDown || isRecording)) { isCancelled = true; stopRecording(e); }
+        });
+    } else {
+        let lastTouch = 0;
+        actionBtn.addEventListener('mousedown', e => { if (Date.now() - lastTouch > 800) void startRecording(e); });
+        window.addEventListener('mouseup', e => { if (isPointerDown || isRecording) stopRecording(e); });
+        actionBtn.addEventListener('mouseleave', e => {
+            if (isPointerDown || isRecording) { isCancelled = true; stopRecording(e); }
+        });
+        actionBtn.addEventListener('touchstart', e => { lastTouch = Date.now(); void startRecording(e); }, { passive: false });
+        actionBtn.addEventListener('touchmove', cancelOnSwipe, { passive: false });
+        window.addEventListener('touchend', e => { if (isPointerDown || isRecording) stopRecording(e); }, { passive: false });
+        window.addEventListener('touchcancel', e => {
+            if (isPointerDown || isRecording) { isCancelled = true; stopRecording(e); }
+        }, { passive: false });
+    }
+    actionBtn.addEventListener('click', e => {
+        if (e.detail !== 0) return;
+        if (isTextMode) void sendTextMessage();
+        else if (isPointerDown || isRecording) stopRecording();
+        else void startRecording(e);
+    });
+
+    /* Audio playback and waveform ownership. */
+    function stopAllChatAudio() {
+        activeAudioInstances.forEach(item => { item.audio.pause(); item.resetUI(); });
+    }
+    function cleanupAllChatAudio() {
+        Array.from(activeAudioInstances).forEach(item => item.dispose());
+        activeAudioInstances.clear();
+    }
+    function formatTime(seconds) {
+        if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+        return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+    }
+    function getSharedAudioContext() {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') sharedAudioCtx = new AudioCtx();
+        return sharedAudioCtx;
+    }
+    function renderRealWaveform(dataURL, barsArray, cacheKey, onDecodedDuration) {
+        const work = async () => {
+            if (destroyed || !barsArray[0].isConnected) return;
+            if (waveformCache.has(cacheKey)) {
+                const cached = waveformCache.get(cacheKey);
+                barsArray.forEach((bar, i) => { bar.style.height = cached.heights[i] + 'px'; });
+                onDecodedDuration(cached.duration); return;
+            }
+            try {
+                const parsed = parseDataURL(dataURL);
+                const ctx = getSharedAudioContext();
+                if (!ctx) throw new Error('Web Audio unavailable');
+                const buffer = await ctx.decodeAudioData(parsed.bytes.buffer.slice(0));
+                if (!barsArray[0].isConnected) return;
+                const samples = buffer.getChannelData(0);
+                const step = Math.max(1, Math.ceil(samples.length / barsArray.length));
+                const peaks = barsArray.map((_, i) => {
+                    let sum = 0, count = 0;
+                    for (let n = i * step; n < Math.min(samples.length, (i + 1) * step); n += 4) {
+                        sum += Math.abs(samples[n]); ++count;
+                    }
+                    return count ? sum / count : 0;
+                });
+                const maximum = Math.max(...peaks, 0.00001);
+                const heights = peaks.map(value => Math.max(3, Math.round(Math.pow(value / maximum, 0.7) * 22)));
+                barsArray.forEach((bar, i) => { bar.style.height = heights[i] + 'px'; });
+                waveformCache.set(cacheKey, { heights, duration: buffer.duration });
+                while (waveformCache.size > 80) waveformCache.delete(waveformCache.keys().next().value);
+                onDecodedDuration(buffer.duration);
+            } catch (_) {
+                barsArray.forEach((bar, i) => { bar.style.height = (4 + Math.floor(Math.abs(Math.sin(i * 12.9898)) * 15)) + 'px'; });
+            }
+        };
+        waveformChain = waveformChain.then(work, work);
+        return waveformChain;
+    }
+    function createAudioPlayer(dataURL, msgId, disposers) {
+        const container = document.createElement('div'); container.className = 'wa-audio-player';
+        const controls = document.createElement('div'); controls.className = 'wa-controls';
+        const topRow = document.createElement('div'); topRow.className = 'wa-top-row';
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button'; playBtn.className = 'wa-play-btn'; playBtn.textContent = '▶';
+        playBtn.setAttribute('aria-label', 'Play voice note');
+        const wrapper = document.createElement('div'); wrapper.className = 'wa-waveform-wrapper';
+        wrapper.tabIndex = 0; wrapper.setAttribute('role', 'slider');
+        wrapper.setAttribute('aria-label', 'Voice note position');
+        wrapper.setAttribute('aria-valuemin', '0'); wrapper.setAttribute('aria-valuemax', '100');
+        const dot = document.createElement('div'); dot.className = 'wa-progress-dot';
+        const wave = document.createElement('div'); wave.className = 'wa-waveform';
+        const bars = Array.from({ length: 40 }, () => {
+            const bar = document.createElement('div'); bar.className = 'wa-bar'; wave.appendChild(bar); return bar;
+        });
+        wrapper.append(dot, wave); topRow.append(playBtn, wrapper);
+        const time = document.createElement('div'); time.className = 'wa-time'; time.textContent = '0:00';
+        controls.append(topRow, time); container.appendChild(controls);
+        const parsed = parseDataURL(dataURL);
+        const url = URL.createObjectURL(new Blob([parsed.bytes], { type: parsed.mime }));
+        const audio = new Audio(url); audio.preload = 'metadata';
+        let fallbackDuration = 0, disposed = false, playGeneration = 0, waveformRequested = false;
+        function getEffectiveDuration() { return Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : fallbackDuration; }
+        function resetUI() {
+            ++playGeneration; playBtn.textContent = '▶'; playBtn.setAttribute('aria-label', 'Play voice note');
+        }
+        function requestWaveform() {
+            if (waveformRequested) return;
+            waveformRequested = true;
+            void renderRealWaveform(dataURL, bars, msgId + ':' + renderGeneration, duration => {
+                if (disposed) return;
+                fallbackDuration = duration;
+                if (!audio.currentTime) time.textContent = formatTime(duration);
+            });
+        }
+        const record = { audio, resetUI, dispose: () => {
+            if (disposed) return;
+            disposed = true; resetUI(); audio.pause(); audio.removeAttribute('src'); audio.load();
+            URL.revokeObjectURL(url); activeAudioInstances.delete(record);
+        } };
+        activeAudioInstances.add(record); disposers.push(record.dispose);
+        audio.onloadedmetadata = () => { time.textContent = formatTime(getEffectiveDuration()); };
+        audio.onpause = resetUI;
+        audio.onerror = () => { resetUI(); if (!disposed) showToast('এই অডিওটি আপনার ব্রাউজার সাপোর্ট করছে না।'); };
+        playBtn.onclick = async e => {
+            e.stopPropagation();
+            if (isCallActive) { showToast('কল চলাকালে ভয়েস নোট প্লে করা যাবে না।'); return; }
+            if (!audio.paused) { audio.pause(); return; }
+            activeAudioInstances.forEach(item => { if (item !== record) { item.audio.pause(); item.resetUI(); } });
+            const token = ++playGeneration;
+            requestWaveform();
+            try {
+                await audio.play();
+                if (disposed || token !== playGeneration || isCallActive) { audio.pause(); return; }
+                playBtn.textContent = '⏸'; playBtn.setAttribute('aria-label', 'Pause voice note');
+            } catch (err) { if (!disposed) failure(err, 'এই অডিওটি আপনার ব্রাউজার সাপোর্ট করছে না।'); }
+        };
+        wrapper.onclick = e => {
+            e.stopPropagation(); requestWaveform();
+            const rect = wrapper.getBoundingClientRect(); const duration = getEffectiveDuration();
+            if (duration > 0 && rect.width) audio.currentTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * duration;
+        };
+        wrapper.onkeydown = e => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+            e.preventDefault(); const duration = getEffectiveDuration();
+            if (!duration) return;
+            audio.currentTime = e.key === 'Home' ? 0 : e.key === 'End' ? duration :
+                Math.max(0, Math.min(duration, audio.currentTime + (e.key === 'ArrowRight' ? 5 : -5)));
+        };
+        audio.ontimeupdate = () => {
+            const duration = getEffectiveDuration();
+            const progress = duration ? Math.min(1, audio.currentTime / duration) : 0;
+            dot.style.left = progress * 100 + '%';
+            wrapper.setAttribute('aria-valuenow', String(Math.round(progress * 100)));
+            time.textContent = formatTime(audio.currentTime);
+            bars.forEach((bar, i) => { bar.style.backgroundColor = i < Math.floor(progress * 40) ? '#ffffff' : 'rgba(255,255,255,0.35)'; });
+        };
+        audio.onended = () => {
+            resetUI(); dot.style.left = '0%'; time.textContent = formatTime(getEffectiveDuration());
+            bars.forEach(bar => { bar.style.backgroundColor = 'rgba(255,255,255,0.35)'; });
+        };
+        if ('IntersectionObserver' in window) {
+            const observer = new IntersectionObserver(entries => {
+                if (entries.some(entry => entry.isIntersecting)) { requestWaveform(); observer.disconnect(); }
+            });
+            observer.observe(container); disposers.push(() => observer.disconnect());
+        } else container.addEventListener('pointerenter', requestWaveform, { once: true });
+        return container;
+    }
+
+    /* Rendering is serialized and generation-checked to prevent stale-key races. */
+    function disposeMessage(id) {
+        if (receiptObserver) {
+            const el = document.getElementById('message_' + id);
+            if (el) receiptObserver.unobserve(el);
+        }
+        const dispose = messageDisposers.get(id);
+        if (dispose) dispose();
+        messageDisposers.delete(id);
+    }
+    function nearBottom() { return chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 100; }
+    function sortedMessages() {
+        return Array.from(messageRecords, ([id, data]) => ({ id, data })).sort((a, b) => {
+            const difference = (Number(a.data.timestamp) || 0) - (Number(b.data.timestamp) || 0);
+            return difference || a.id.localeCompare(b.id);
+        });
+    }
+    function updateChatState() {
+        const state = $('chatState');
+        if (!state) return;
+        state.hidden = messageRecords.size > 0;
+        state.textContent = !database ? 'ডাটাবেস সংযোগ পাওয়া যায়নি।' : !firebaseConnected
+            ? 'অফলাইন — সংযোগের অপেক্ষায়…' : !loadedMessages ? 'মেসেজ লোড হচ্ছে…' : 'এখনও কোনো মেসেজ নেই।';
+    }
+    function scheduleRenderAll() {
+        ++renderGeneration;
+        Array.from(messageDisposers.keys()).forEach(disposeMessage);
+        chatBox.querySelectorAll('.message').forEach(el => el.remove());
+        allMessages = sortedMessages();
+        allMessages.forEach(message => queueRender(message.id));
+        updateChatState();
+    }
+    function queueRender(id, forceScroll = false) {
+        const generation = renderGeneration;
+        const data = messageRecords.get(id);
+        if (!data) return;
+        const work = async () => {
+            if (destroyed || generation !== renderGeneration || messageRecords.get(id) !== data) return;
+            const scroll = forceScroll || nearBottom();
+            const built = await createMessageElement(id, data, keyInput.value.trim());
+            if (destroyed || generation !== renderGeneration || messageRecords.get(id) !== data) { built.dispose(); return; }
+            disposeMessage(id);
+            const previous = document.getElementById('message_' + id);
+            if (previous) previous.remove();
+            messageDisposers.set(id, built.dispose);
+            if (built.payload) decryptedRecords.set(id, { data, payload: built.payload });
+            else decryptedRecords.delete(id);
+            const ordered = sortedMessages();
+            const index = ordered.findIndex(message => message.id === id);
+            let next = null;
+            for (let i = index + 1; i < ordered.length; ++i) {
+                next = document.getElementById('message_' + ordered[i].id);
+                if (next) break;
+            }
+            chatBox.insertBefore(built.element, next);
+            if (receiptObserver) receiptObserver.observe(built.element);
+            if (scroll) chatBox.scrollTop = chatBox.scrollHeight;
+            refreshMessageStatus(id);
+            updateChatState();
+            if (!receiptObserver) maybeWriteReceipt(id);
+        };
+        renderChain = renderChain.then(work, work).catch(err => failure(err, 'মেসেজ দেখানো যায়নি।'));
+    }
+    async function createMessageElement(msgId, data, secret) {
+        const element = document.createElement('div');
+        element.id = 'message_' + msgId;
+        element.dataset.messageId = msgId;
+        element.className = 'message ' + (data.sender === myDeviceId ? 'sent' : 'received');
+        const disposers = [];
+        let payload = null;
+        try { payload = await decryptMessage(msgId, data, secret); } catch (_) {}
+        if (!payload) element.textContent = '🔒 [Encrypted Data]';
+        else {
+            try {
+                const { content, type, meta } = payload;
+                if ((type === 'image' && isSafeDataUrl(content, 'data:image/')) ||
+                    (type === 'video' && isSafeDataUrl(content, 'data:video/'))) {
+                    const parsed = parseDataURL(content);
+                    const url = URL.createObjectURL(new Blob([parsed.bytes], { type: parsed.mime }));
+                    const media = document.createElement(type === 'image' ? 'img' : 'video');
+                    media.src = url;
+                    if (type === 'image') { media.alt = 'Encrypted Image'; media.loading = 'lazy'; }
+                    else { media.controls = true; media.playsInline = true; media.preload = 'metadata'; }
+                    disposers.push(() => {
+                        if (type === 'video') { media.pause(); media.removeAttribute('src'); media.load(); }
+                        URL.revokeObjectURL(url);
+                    });
+                    element.appendChild(media);
+                } else if (type === 'audio' && (isSafeDataUrl(content, 'data:audio/') ||
+                    (isSafeDataUrl(content, 'data:') && parseDataURL(content).mime === 'application/octet-stream'))) {
+                    element.appendChild(createAudioPlayer(content, msgId, disposers));
+                } else if (type !== 'text' && isSafeDataUrl(content, 'data:')) {
+                    const parsed = parseDataURL(content);
+                    const url = URL.createObjectURL(new Blob([parsed.bytes], { type: 'application/octet-stream' }));
+                    const link = document.createElement('a');
+                    link.href = url;
+                    const name = typeof meta.name === 'string' && meta.name.trim() ? meta.name.trim() : 'Download_File';
+                    link.download = name.replace(/[\u0000-\u001f\u007f/\\]/g, '_').slice(0, 255);
+                    link.textContent = name.slice(0, 255);
+                    link.className = 'file-link';
+                    element.append(document.createTextNode('📄 '), link);
+                    disposers.push(() => URL.revokeObjectURL(url));
+                } else element.textContent = content;
+                if (!payload.authenticated) element.title = 'Legacy encryption: integrity cannot be verified';
+            } catch (_) { element.textContent = '⚠️ ফাইলটি নিরাপদভাবে দেখানো যাচ্ছে না।'; }
+        }
+        const status = document.createElement('small'); status.className = 'message-status';
+        element.appendChild(status);
+        let pressTimer = null, startX = 0, startY = 0;
+        const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
+        const startPress = e => {
+            if (e.target.closest('button,a,video,.wa-waveform-wrapper') || (e.button !== undefined && e.button !== 0)) return;
+            const point = e.touches && e.touches[0] ? e.touches[0] : e;
+            startX = point.clientX || 0; startY = point.clientY || 0;
+            cancelPress();
+            pressTimer = setTimeout(async () => {
+                pressTimer = null;
+                const confirmed = await appDialog('আপনি কি এই মেসেজটি সবার ডাটাবেস থেকে ডিলিট করতে চান?', { cancel: true });
+                if (!confirmed || !database || !element.isConnected) return;
+                if (data.sender !== myDeviceId) {
+                    showToast('শুধু নিজের মেসেজ মুছতে পারবেন। সার্ভারেও এই নিয়ম প্রয়োগ করতে হবে।'); return;
+                }
+                try {
+                    await database.ref('messages/' + msgId).remove();
+                    await removeOutboxRow(msgId);
+                    removeMessage(msgId);
+                } catch (err) { failure(err, 'মেসেজ ডিলিট করা যায়নি।'); }
+            }, 800);
+        };
+        const movePress = e => {
+            const point = e.touches && e.touches[0] ? e.touches[0] : e;
+            if (Math.abs(point.clientX - startX) > 12 || Math.abs(point.clientY - startY) > 12) cancelPress();
+        };
+        if ('PointerEvent' in window) {
+            element.addEventListener('pointerdown', startPress);
+            ['pointerup', 'pointercancel', 'pointerleave'].forEach(event => element.addEventListener(event, cancelPress));
+            element.addEventListener('pointermove', movePress);
+        } else {
+            element.addEventListener('touchstart', startPress, { passive: true });
+            ['touchend', 'touchcancel', 'mouseup', 'mouseleave'].forEach(event => element.addEventListener(event, cancelPress));
+            element.addEventListener('touchmove', movePress, { passive: true });
+            element.addEventListener('mousedown', startPress);
+        }
+        element.addEventListener('contextmenu', e => { if (!e.target.closest('a')) e.preventDefault(); });
+        disposers.push(cancelPress);
+        return { element, payload, dispose: () => disposers.splice(0).forEach(dispose => { try { dispose(); } catch (_) {} }) };
+    }
+    function receiptProof(id, recipient, ciphertext, secret) {
+        return CryptoJS.HmacSHA256(JSON.stringify(['SH-read-v2', id, recipient, ciphertext]), getStrongKey(secret)).toString();
+    }
+    function refreshMessageStatus(id) {
+        const element = document.getElementById('message_' + id);
+        const data = messageRecords.get(id);
+        if (!element || !data) return;
+        const status = element.querySelector('.message-status');
+        status.replaceChildren();
+        if (data.sender !== myDeviceId) return;
+        const state = messageStates.get(id);
+        if (state === 'pending') status.textContent = '◷ Pending';
+        else if (state === 'failed') {
+            status.textContent = '⚠ Failed ';
+            const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Retry';
+            retry.onclick = e => { e.stopPropagation(); void flushOutbox(); };
+            status.appendChild(retry);
+        } else {
+            let read = false;
+            if (typeof CryptoJS !== 'undefined' && keyInput.value.trim() && data.receipts && typeof data.receipts === 'object') {
+                read = Object.entries(data.receipts).slice(0, 200).some(([recipient, value]) => {
+                    return recipient !== myDeviceId.toLowerCase() && validUserId(recipient) && value &&
+                        value.proof === receiptProof(id, recipient, data.text, keyInput.value.trim());
+                });
+            }
+            status.textContent = read ? '✓✓ Read reported' : '✓ Synced';
+            status.title = read ? 'A shared-key holder reported reading; identity requires server authentication.' : 'Stored by Firebase; not proof of recipient delivery.';
+        }
+    }
+    function maybeWriteReceipt(id) {
+        if (destroyed || !database || !firebaseConnected || document.visibilityState !== 'visible') return;
+        const decoded = decryptedRecords.get(id);
+        const element = document.getElementById('message_' + id);
+        if (!decoded || !element || decoded.data.sender === myDeviceId || !keyInput.value.trim() || typeof CryptoJS === 'undefined') return;
+        const rect = element.getBoundingClientRect(), chatRect = chatBox.getBoundingClientRect();
+        if (rect.bottom <= chatRect.top || rect.top >= chatRect.bottom) return;
+        const recipient = myDeviceId.toLowerCase();
+        const proof = receiptProof(id, recipient, decoded.data.text, keyInput.value.trim());
+        const token = id + ':' + proof;
+        if (receiptWrites.has(token) || (decoded.data.receipts && decoded.data.receipts[recipient] && decoded.data.receipts[recipient].proof === proof)) return;
+        receiptWrites.add(token);
+        database.ref('messages/' + id + '/receipts/' + recipient).set({ at: now(), proof }).catch(() => {
+            receiptWrites.delete(token);
+        });
+        if (receiptWrites.size > 1000) receiptWrites.delete(receiptWrites.values().next().value);
+    }
+    if ('IntersectionObserver' in window) {
+        receiptObserver = new IntersectionObserver(entries => {
+            entries.forEach(entry => { if (entry.isIntersecting) maybeWriteReceipt(entry.target.dataset.messageId); });
+        }, { root: chatBox, threshold: 0.1 });
+    }
+    function removeMessage(id) {
+        disposeMessage(id);
+        const element = document.getElementById('message_' + id);
+        if (element) element.remove();
+        messageRecords.delete(id); decryptedRecords.delete(id); messageStates.delete(id);
+        for (const key of waveformCache.keys()) if (key.startsWith(id + ':')) waveformCache.delete(key);
+        allMessages = sortedMessages(); updateChatState();
+    }
+    function subscribeMessages() {
+        if (!database) { updateChatState(); return; }
+        const ref = database.ref('messages');
+        const upsert = snapshot => {
+            const id = snapshot.key, data = snapshot.val();
+            if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || !data || typeof data.text !== 'string' || data.text.length > MAX_CIPHER) return;
+            const previous = messageRecords.get(id);
+            messageRecords.set(id, data);
+            if (previous && previous.text === data.text && previous.sender === data.sender && previous.timestamp === data.timestamp) {
+                const decoded = decryptedRecords.get(id);
+                if (decoded) decoded.data = data;
+                refreshMessageStatus(id);
+            } else queueRender(id);
+            allMessages = sortedMessages(); updateChatState();
+        };
+        listen(ref, 'child_added', upsert);
+        listen(ref, 'child_changed', upsert);
+        listen(ref, 'child_removed', snapshot => {
+            void removeOutboxRow(snapshot.key); removeMessage(snapshot.key);
+        });
+        ref.once('value').then(() => { loadedMessages = true; updateChatState(); }).catch(e => failure(e, 'মেসেজ লোড করা যায়নি।'));
+    }
+
+    /* Session-correlated calling and bounded signaling. */
+    function signalText(signal) {
+        return JSON.stringify(['SH-call-v2', signal.type, signal.id, signal.sid, signal.from, signal.to,
+            signal.timestamp, signal.video === true, signal.reason || '', signal.callerPeerId || '', signal.responderPeerId || '']);
+    }
+    function mac(text, secret) {
+        if (typeof CryptoJS === 'undefined') throw new Error('CryptoJS unavailable');
+        return CryptoJS.HmacSHA256(text, getStrongKey('SH-call-key-v2:' + secret)).toString();
+    }
+    function sameText(a, b) {
+        if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+        let difference = 0;
+        for (let i = 0; i < a.length; ++i) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+        return difference === 0;
+    }
+    function sendFirebaseSignal(target, payload, context = session) {
+        if (!database || !validUserId(target) || !context) return Promise.resolve(false);
+        let signal;
+        try {
+            signal = { type: payload.type, id: randomId(), sid: context.id, from: myDeviceId.toLowerCase(),
+                to: target.toLowerCase(), callerId: myDeviceId, timestamp: now(), video: !!payload.video,
+                reason: payload.reason || '', callerPeerId: payload.callerPeerId || '', responderPeerId: payload.responderPeerId || '' };
+            if (context.secret) signal.proof = mac(signalText(signal), context.secret);
+        } catch (_) { return Promise.resolve(false); }
+        return database.ref('call_signals/' + target.toLowerCase()).set(signal).then(() => true).catch(err => {
+            failure(err, 'কল সিগন্যাল পাঠানো যায়নি। ডাটাবেসের অনুমতি পরীক্ষা করুন।'); return false;
+        });
+    }
+    let signalUnsubscribe = null;
+    function attachSignalListener() {
+        if (signalUnsubscribe) signalUnsubscribe();
+        signalUnsubscribe = null;
+        if (!database || !myDeviceId) return;
+        const ref = database.ref('call_signals/' + myDeviceId.toLowerCase());
+        const callback = snapshot => { void handleFirebaseSignal(snapshot.val()); };
+        ref.on('value', callback, err => failure(err, 'কল সিগন্যাল পড়া যাচ্ছে না।'));
+        signalUnsubscribe = () => ref.off('value', callback);
+    }
+    function validSessionId(value) { return typeof value === 'string' && /^[a-f0-9]{32}$/.test(value); }
+    async function handleFirebaseSignal(sig) {
+        if (!sig || destroyed || !validUserId(sig.from) || sig.to !== myDeviceId.toLowerCase() ||
+            !validSessionId(sig.sid) || !validSessionId(sig.id) || !Number.isFinite(sig.timestamp) ||
+            Math.abs(now() - sig.timestamp) > 45000 || seenSignals.has(sig.id) || sig.from === myDeviceId.toLowerCase()) return;
+        const secret = session && session.id === sig.sid ? session.secret : keyInput.value.trim();
+        try { if (secret && !sameText(sig.proof, mac(signalText(sig), secret))) return; } catch (_) { return; }
+        seenSignals.add(sig.id);
+        while (seenSignals.size > 300) seenSignals.delete(seenSignals.values().next().value);
+        for (const [id, time] of recentlyEnded) if (Date.now() - time > 60000) recentlyEnded.delete(id);
+        if (sig.type === 'offer') {
+            if (recentlyEnded.has(sig.sid)) return;
+            if (session) {
+                if (session.id !== sig.sid || session.target.toLowerCase() !== sig.from) {
+                    await sendFirebaseSignal(sig.from, { type: 'busy', reason: 'busy' }, { id: sig.sid, secret });
+                }
+                return;
+            }
+            incomingSignalData = sig;
+            presentIncomingCallUI(sig.from, sig.video === true, sig.sid, secret);
+            return;
+        }
+        const active = session;
+        if (!active || active.id !== sig.sid || active.target.toLowerCase() !== sig.from) return;
+        if (sig.type === 'ringing' && !active.connectedAt) callState.textContent = 'Ringing';
+        else if (sig.type === 'accepted' && active.direction === 'outgoing') {
+            active.accepted = true;
+            if (!currentCall && processedOutgoingStream) dialMedia(active, false);
+        } else if (sig.type === 'camera_state') {
+            active.remoteVideo = sig.video === true;
+            updateRemoteVideoVisibility();
+        } else if (['end', 'busy', 'rejected', 'missed'].includes(sig.type)) {
+            showToast(sig.type === 'busy' ? 'ব্যবহারকারী অন্য কলে ব্যস্ত।' : sig.type === 'missed' ? 'No Answer' :
+                sig.type === 'rejected' ? 'কলটি গ্রহণ করা হয়নি।' : 'কল শেষ হয়েছে।');
+            endCall(false);
+        }
+    }
+    function createSession(target, video, direction, sid, secret) {
+        if (recordingSession || isPointerDown) { isCancelled = true; stopRecording(); }
+        stopAllChatAudio();
+        const active = { id: sid || randomId(), target, direction, secret: secret === undefined ? keyInput.value.trim() : secret,
+            accepted: direction === 'outgoing', connectedAt: 0, remoteVideo: !!video, mediaToken: '',
+            pendingCalls: new Set(), timers: new Set(), mediaDisposers: new Set(), remote: null };
+        session = active; isCallActive = true; activeRemoteTargetId = target;
+        isVideoEnabled = !!video; isMuted = false; isSpeakerOn = true; currentFacingMode = 'user';
+        callSeconds = 0; miniCallTimer.textContent = '00:00';
+        callTargetName.textContent = target;
+        waAvatarCircle.classList.add('pulsing');
+        remoteVideo.style.display = 'none'; waAvatarStage.style.display = 'flex';
+        callOverlay.style.display = 'flex'; minimizedCallBar.style.display = 'none';
+        syncCallUILayout();
+        if (!active.secret) showToast('⚠️ Secret Key ছাড়া কলের পরিচয় যাচাই করা যায় না।');
+        return active;
+    }
+    function sessionTimer(active, callback, delay) {
+        const timer = setTimeout(() => {
+            active.timers.delete(timer);
+            if (session === active) callback();
+        }, delay);
+        active.timers.add(timer); return timer;
+    }
+    function armCallTimeout(active, delay, text) {
+        clearTimeout(callTimeoutTimer);
+        callTimeoutTimer = setTimeout(() => {
+            if (session !== active || active.connectedAt) return;
+            showToast(text);
+            void sendFirebaseSignal(active.target, { type: 'missed', reason: 'timeout' }, active);
+            endCall(false);
+        }, delay);
+    }
+    function presentIncomingCallUI(caller, video, sid, secret) {
+        if (session) return;
+        const active = createSession(caller, video, 'incoming', sid, secret);
+        callState.textContent = video ? 'WhatsApp Video Call' : 'WhatsApp Voice Call';
+        incomingControlsPanel.style.display = 'flex'; activeCallControlsPanel.style.display = 'none';
+        localVideoWrapper.style.display = 'none';
+        startCallTone('incoming'); armCallTimeout(active, 45000, 'মিসড কল: ' + caller);
+        void sendFirebaseSignal(caller, { type: 'ringing' }, active);
+    }
+    function metadataText(meta, sender) {
+        return JSON.stringify(['SH-peer-v2', meta.sid, meta.token, sender, meta.video === true, meta.upgrade === true]);
+    }
+    function makeMetadata(active, token, upgrade) {
+        const meta = { callerId: myDeviceId, sid: active.id, token, video: isVideoEnabled || !!screenShareStream, upgrade: !!upgrade };
+        if (active.secret) meta.proof = mac(metadataText(meta, myDeviceId.toLowerCase()), active.secret);
+        return meta;
+    }
+    function handleIncomingPeerCall(call) {
+        const caller = fromPeerId(call.peer), meta = call.metadata || {};
+        if (!validUserId(caller) || !validSessionId(meta.sid) || typeof meta.token !== 'string' ||
+            !/^[A-Za-z0-9_-]{1,100}$/.test(meta.token) || !validUserId(meta.callerId) ||
+            meta.callerId.toLowerCase() !== caller.toLowerCase()) { call.close(); return; }
+        const secret = session && session.id === meta.sid ? session.secret : keyInput.value.trim();
+        try {
+            if (secret && !sameText(meta.proof, mac(metadataText(meta, caller.toLowerCase()), secret))) { call.close(); return; }
+        } catch (_) { call.close(); return; }
+        if (recentlyEnded.has(meta.sid)) { call.close(); return; }
+        if (session && (session.id !== meta.sid || session.target.toLowerCase() !== caller.toLowerCase())) {
+            call.close(); void sendFirebaseSignal(caller, { type: 'busy' }, { id: meta.sid, secret }); return;
+        }
+        if (!session) presentIncomingCallUI(caller, meta.video === true, meta.sid, secret);
+        const active = session;
+        if (!active) { call.close(); return; }
+        if (active.mediaToken && meta.token <= active.mediaToken) { call.close(); return; }
+        active.pendingCalls.add(call);
+        call.on('close', () => active.pendingCalls.delete(call));
+        call.on('error', () => active.pendingCalls.delete(call));
+        if (!active.accepted || !processedOutgoingStream) {
+            if (active.pendingIncoming && active.pendingIncoming !== call) {
+                try { active.pendingIncoming.close(); } catch (_) {}
+            }
+            active.pendingIncoming = call;
+            call.on('close', () => {
+                if (session === active && active.pendingIncoming === call && !active.accepted) endCall(false);
+            });
+            return;
+        }
+        adoptMediaCall(call, active, meta.token, true);
+    }
+    function adoptMediaCall(call, active, token, answer) {
+        if (session !== active || !processedOutgoingStream) { call.close(); return; }
+        const previous = currentCall;
+        currentCall = call; active.mediaToken = token; active.pendingCalls.add(call);
+        attachCallLifecycleListeners(call, active, previous);
+        if (answer) {
+            try { call.answer(processedOutgoingStream); }
+            catch (err) { failure(err, 'কল গ্রহণ করা যায়নি।'); endCall(true); }
+        }
+    }
+    function dialMedia(active, upgrade) {
+        if (session !== active || !processedOutgoingStream || !peer || !peer.open) return false;
+        try {
+            const token = (upgrade ? '2_' : '1_') + String(Date.now()).padStart(16, '0') + '_' + randomId();
+            const call = peer.call(toPeerId(active.target), processedOutgoingStream, { metadata: makeMetadata(active, token, upgrade) });
+            if (!call) throw new Error('Media call unavailable');
+            adoptMediaCall(call, active, token, false);
+            return true;
+        } catch (err) { failure(err, 'মিডিয়া সংযোগ শুরু করা যায়নি।'); return false; }
+    }
+    function attachCallLifecycleListeners(call, active = session, previous = null) {
+        let connected = false;
+        const pc = call.peerConnection;
+        const upgradeTimer = sessionTimer(active, () => {
+            if (currentCall !== call || connected) return;
+            if (previous && previous.open) {
+                currentCall = previous;
+                active.mediaToken = previous.metadata && previous.metadata.token || '';
+                try { call.close(); } catch (_) {}
+                showToast('নতুন মিডিয়া সংযোগ ব্যর্থ; আগের কল চালু আছে।');
+            } else { showToast('মিডিয়া সংযোগের সময় শেষ। TURN সার্ভার পরীক্ষা করুন।'); endCall(true); }
+        }, 25000);
+        call.on('stream', stream => {
+            if (session !== active || currentCall !== call) return;
+            connected = true; clearTimeout(upgradeTimer); active.timers.delete(upgradeTimer);
+            clearTimeout(callTimeoutTimer); callTimeoutTimer = null;
+            stopCallTone(); startCallDurationTimer(); attachRemoteStreamToUI(stream);
+            if (previous && previous !== call) { try { previous.close(); } catch (_) {} }
+        });
+        call.on('close', () => {
+            active.pendingCalls.delete(call);
+            if (session === active && currentCall === call) endCall(false);
+        });
+        call.on('error', err => {
+            if (session !== active || currentCall !== call) return;
+            if (previous && previous.open && !connected) {
+                currentCall = previous;
+                try { call.close(); } catch (_) {}
+                failure(err, 'মিডিয়া পরিবর্তন করা যায়নি; আগের কল চালু আছে।');
+            } else { failure(err, 'কলের সংযোগ ব্যর্থ হয়েছে।'); endCall(true); }
+        });
+        if (pc) {
+            let disconnectTimer = null;
+            const stateChanged = () => {
+                if (session !== active || currentCall !== call) return;
+                clearTimeout(disconnectTimer);
+                if (pc.connectionState === 'failed' || pc.iceConnectionState === 'failed') {
+                    showToast('নেটওয়ার্ক সংযোগ ব্যর্থ হয়েছে। আবার কল করুন।'); endCall(true);
+                } else if (pc.connectionState === 'disconnected' || pc.iceConnectionState === 'disconnected') {
+                    callState.textContent = 'Reconnecting...';
+                    disconnectTimer = sessionTimer(active, () => {
+                        if (currentCall === call && (pc.connectionState === 'disconnected' || pc.iceConnectionState === 'disconnected')) endCall(true);
+                    }, 15000);
+                }
+            };
+            pc.addEventListener('connectionstatechange', stateChanged);
+            pc.addEventListener('iceconnectionstatechange', stateChanged);
+            active.mediaDisposers.add(() => {
+                clearTimeout(disconnectTimer);
+                pc.removeEventListener('connectionstatechange', stateChanged);
+                pc.removeEventListener('iceconnectionstatechange', stateChanged);
+            });
+        }
+    }
+    async function loadTurnServers() {
+        if (Date.now() < turnExpiresAt) return;
+        const meta = document.querySelector('meta[name="sh-turn-endpoint"]');
+        if (!meta || !meta.content) return;
+        const url = new URL(meta.content, location.href);
+        if (url.origin !== location.origin || url.protocol !== 'https:') throw new Error('TURN endpoint must be same-origin HTTPS');
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        try {
+            const response = await fetch(url.href, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
+            if (!response.ok) throw new Error('TURN credentials unavailable');
+            const text = await response.text();
+            if (text.length > 16384) throw new Error('TURN response too large');
+            const result = JSON.parse(text);
+            if (!Array.isArray(result.iceServers)) throw new Error('Invalid TURN response');
+            turnServers = result.iceServers.slice(0, 8).filter(server => {
+                const urls = typeof server.urls === 'string' ? [server.urls] : server.urls;
+                return Array.isArray(urls) && urls.length > 0 && urls.length <= 8 &&
+                    urls.every(value => typeof value === 'string' && /^turns?:[^\s]+$/i.test(value)) &&
+                    typeof server.username === 'string' && typeof server.credential === 'string';
+            }).map(server => ({ urls: server.urls, username: server.username, credential: server.credential }));
+            if (!turnServers.length) throw new Error('No valid TURN servers');
+            turnExpiresAt = Date.now() + Math.min(600000, Math.max(30000, Number(result.ttl || 300) * 1000));
+        } finally { clearTimeout(timeout); }
+    }
+    function schedulePeerReconnect() {
+        if (destroyed || reconnectTimer || !navigator.onLine) return;
+        const generation = peerGeneration;
+        reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            if (destroyed || generation !== peerGeneration) return;
+            try {
+                if (!peer || peer.destroyed) initializePeerEngine();
+                else if (peer.disconnected) peer.reconnect();
+            } catch (_) { schedulePeerReconnect(); }
+        }, Math.min(30000, 1000 * Math.pow(2, Math.min(reconnectAttempt++, 5))));
+    }
+    function initializePeerEngine() {
+        if (destroyed || !myDeviceId) return;
+        clearTimeout(reconnectTimer); reconnectTimer = null;
+        ++peerGeneration;
+        const generation = peerGeneration;
+        const old = peer; peer = null;
+        if (old && !old.destroyed) { try { old.destroy(); } catch (_) {} }
+        peerStatusDot.classList.remove('online');
+        if (typeof Peer === 'undefined') { showToast('PeerJS লোড হয়নি। ইন্টারনেট পরীক্ষা করুন।'); return; }
+        try {
+            const engine = new Peer(toPeerId(myDeviceId), { debug: 1, config: { iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+                { urls: 'stun:stun2.l.google.com:19302' },
+                { urls: 'stun:stun.relay.metered.ca:80' }, ...turnServers
+            ] } });
+            peer = engine;
+            engine.on('open', () => {
+                if (generation !== peerGeneration) return;
+                reconnectAttempt = 0; peerStatusDot.classList.add('online');
+                peerStatusDot.title = 'Calling Server Connected (' + myDeviceId + ')';
+                peerStatusDot.setAttribute('aria-label', 'Call server connected');
+                if (session && session.direction === 'outgoing' && processedOutgoingStream && !currentCall) dialMedia(session, false);
+            });
+            engine.on('disconnected', () => {
+                if (generation !== peerGeneration) return;
+                peerStatusDot.classList.remove('online');
+                peerStatusDot.setAttribute('aria-label', 'Call server disconnected');
+                schedulePeerReconnect();
+            });
+            engine.on('close', () => {
+                if (generation !== peerGeneration || destroyed) return;
+                peerStatusDot.classList.remove('online'); schedulePeerReconnect();
+            });
+            engine.on('error', err => {
+                if (generation !== peerGeneration) return;
+                if (err.type === 'unavailable-id') {
+                    clearTimeout(reconnectTimer); reconnectTimer = null;
+                    peerStatusDot.title = 'ID active in another tab';
+                    showToast('এই আইডি অন্য ট্যাব বা ডিভাইসে চালু আছে। আইডি পরিবর্তন করুন।');
+                    if (session) endCall(true);
+                } else if (err.type === 'peer-unavailable') {
+                    if (session && !session.connectedAt) {
+                        callState.textContent = database ? 'Ringing via Cloud...' : 'User offline';
+                        if (!database) { showToast('⚠️ User is offline or ID not found'); endCall(false); }
+                    }
+                } else {
+                    failure(err, 'কল সার্ভারের সংযোগে সমস্যা হয়েছে।');
+                    if (engine.disconnected || engine.destroyed) schedulePeerReconnect();
+                }
+            });
+            engine.on('call', call => {
+                if (generation !== peerGeneration || destroyed) { call.close(); return; }
+                handleIncomingPeerCall(call);
+            });
+        } catch (err) { failure(err, 'কল সার্ভার চালু করা যায়নি।'); schedulePeerReconnect(); }
+    }
+    async function waitForPeer(active) {
+        const deadline = Date.now() + 10000;
+        while (session === active && !destroyed && Date.now() < deadline) {
+            if (peer && peer.open && !peer.destroyed) return true;
+            await new Promise(resolve => setTimeout(resolve, 150));
+        }
+        return false;
+    }
+    function closeDialModal() {
+        dialModal.style.display = 'none';
+        if (dialPreviousFocus && dialPreviousFocus.isConnected) dialPreviousFocus.focus();
+    }
+    function openDialModal(video) {
+        if (isCallActive) { restoreCallOverlay(); return; }
+        pendingCallModeIsVideo = video;
+        dialPreviousFocus = document.activeElement;
+        dialModalTitle.textContent = video ? '📹 Start Video Call (Front Cam)' : '📞 Start Voice Call';
+        dialTargetInput.value = sanitizeUserId(safeStorageGet('last_dialed_id') || '');
+        dialModal.style.display = 'flex'; dialTargetInput.focus();
+    }
+    dialCancelBtn.onclick = closeDialModal;
+    dialModal.addEventListener('click', e => { if (e.target === dialModal) closeDialModal(); });
+    dialStartBtn.onclick = () => {
+        const target = sanitizeUserId(dialTargetInput.value);
+        if (!target || target !== dialTargetInput.value.trim()) { showToast('⚠️ সঠিক ইউজার আইডি লিখুন!'); return; }
+        closeDialModal(); safeStorageSet('last_dialed_id', target);
+        void startOutgoingCall(target, pendingCallModeIsVideo);
+    };
+    dialTargetInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); dialStartBtn.click(); }
+    });
+    $('audioCallBtn').onclick = () => openDialModal(false);
+    $('videoCallBtn').onclick = () => openDialModal(true);
+    async function startOutgoingCall(target, video) {
+        if (session) { restoreCallOverlay(); return; }
+        if (target.toLowerCase() === myDeviceId.toLowerCase()) {
+            showToast('নিজের আইডিতে কল করা সম্ভব নয়! অন্য ডিভাইসের আইডি দিন।'); return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showToast('আপনার ব্রাউজার অডিও/ভিডিও কল সাপোর্ট করে না! HTTPS ব্যবহার করুন।'); return;
+        }
+        let active;
+        try {
+            active = createSession(target, video, 'outgoing');
+            incomingControlsPanel.style.display = 'none'; activeCallControlsPanel.style.display = 'block';
+            callState.textContent = 'Calling'; startCallTone('calling');
+            armCallTimeout(active, 45000, 'No Answer');
+            try { await loadTurnServers(); } catch (_) { showToast('TURN পাওয়া যায়নি; সরাসরি সংযোগ চেষ্টা করা হবে।'); }
+            if (session !== active) return;
+            if (!peer || peer.destroyed || (!isCallActive && turnServers.length)) initializePeerEngine();
+            else if (peer.disconnected) { try { peer.reconnect(); } catch (_) {} }
+            const stream = await acquireMediaStream(video, 'user', active);
+            if (session !== active || !stream) return;
+            localVideo.srcObject = rawMicAndCamStream; void safePlay(localVideo);
+            syncCallUILayout();
+            void sendFirebaseSignal(target, { type: 'offer', video, callerPeerId: toPeerId(myDeviceId) }, active);
+            if (await waitForPeer(active)) dialMedia(active, false);
+            else if (session === active) { showToast('কল সার্ভারের সংযোগ পাওয়া যায়নি।'); endCall(true); }
+        } catch (err) {
+            if (session === active) { permissionError(err); endCall(true); }
+        }
+    }
+    acceptCallBtn.onclick = async () => {
+        const active = session;
+        if (!active || active.accepted) return;
+        active.accepted = true; acceptCallBtn.disabled = true;
+        stopCallTone(); incomingControlsPanel.style.display = 'none'; activeCallControlsPanel.style.display = 'block';
+        callState.textContent = 'Connecting...'; armCallTimeout(active, 30000, 'মিডিয়া সংযোগ পাওয়া যায়নি।');
+        try {
+            const stream = await acquireMediaStream(isVideoEnabled, 'user', active);
+            if (session !== active || !stream) return;
+            localVideo.srcObject = rawMicAndCamStream; void safePlay(localVideo); syncCallUILayout();
+            const pending = active.pendingIncoming;
+            if (pending && active.pendingCalls.has(pending)) {
+                active.pendingIncoming = null;
+                adoptMediaCall(pending, active, pending.metadata.token, true);
+            }
+            void sendFirebaseSignal(active.target, { type: 'accepted', video: isVideoEnabled, responderPeerId: toPeerId(myDeviceId) }, active);
+            sessionTimer(active, () => {
+                if (!currentCall && processedOutgoingStream) dialMedia(active, false);
+            }, 2500);
+        } catch (err) { if (session === active) { permissionError(err); endCall(true); } }
+        finally { acceptCallBtn.disabled = false; }
+    };
+    declineIncomingBtn.onclick = () => {
+        if (session) void sendFirebaseSignal(session.target, { type: 'rejected' }, session);
+        endCall(false);
+    };
+    declineCallBtn.onclick = () => endCall(true);
+
+    function permissionError(err) {
+        let text = 'ক্যামেরা বা মাইক্রোফোন অ্যাক্সেস পাওয়া যায়নি! পারমিশন Allow করুন।';
+        if (err && err.name === 'NotFoundError') text = 'ক্যামেরা বা মাইক্রোফোন পাওয়া যায়নি।';
+        else if (err && err.name === 'NotReadableError') text = 'ক্যামেরা বা মাইক্রোফোন অন্য অ্যাপে ব্যস্ত।';
+        else if (err && err.name === 'OverconstrainedError') text = 'এই ক্যামেরা সেটিং ডিভাইসটি সাপোর্ট করে না।';
+        failure(err, text);
+    }
+    function cleanupCallDSP() {
+        dspNodes.forEach(node => { try { node.disconnect(); } catch (_) {} }); dspNodes = [];
+        ncHighpassFilter = ncLowpassFilter = ncCompressor = null;
+        const context = callAudioCtx; callAudioCtx = null;
+        if (context && context.state !== 'closed') void context.close().catch(() => {});
+    }
+    async function acquireMediaStream(withVideo, facing = currentFacingMode, active = session) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Media unavailable');
+        let raw;
+        try {
+            raw = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: { ideal: true }, noiseSuppression: { ideal: isNoiseCancelEnabled },
+                    autoGainControl: { ideal: true }, channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 } },
+                video: withVideo ? { facingMode: { ideal: facing }, width: { ideal: 1280, max: 1920 },
+                    height: { ideal: 720, max: 1080 }, frameRate: { ideal: 30 } } : false
+            });
+        } catch (err) {
+            if (session !== active) return null;
+            if (!['OverconstrainedError', 'TypeError'].includes(err.name)) throw err;
+            raw = await navigator.mediaDevices.getUserMedia({ audio: true, video: withVideo ? { facingMode: facing } : false });
+        }
+        if (session !== active || destroyed) { stopTracks(raw); return null; }
+        rawMicAndCamStream = raw;
+        processedOutgoingStream = raw;
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx && raw.getAudioTracks().length) {
+                const context = new AudioCtx(); callAudioCtx = context;
+                if (context.state === 'suspended') await context.resume();
+                if (session !== active) { stopTracks(raw); if (context.state !== 'closed') void context.close().catch(() => {}); return null; }
+                const source = context.createMediaStreamSource(raw);
+                ncHighpassFilter = context.createBiquadFilter(); ncHighpassFilter.type = 'highpass';
+                ncHighpassFilter.frequency.value = isNoiseCancelEnabled ? 90 : 20;
+                ncLowpassFilter = context.createBiquadFilter(); ncLowpassFilter.type = 'lowpass';
+                ncLowpassFilter.frequency.value = isNoiseCancelEnabled ? 7200 : 18000;
+                ncCompressor = context.createDynamicsCompressor();
+                ncCompressor.threshold.value = -28; ncCompressor.knee.value = 30; ncCompressor.ratio.value = 6;
+                ncCompressor.attack.value = 0.003; ncCompressor.release.value = 0.25;
+                const destination = context.createMediaStreamDestination();
+                source.connect(ncHighpassFilter); ncHighpassFilter.connect(ncLowpassFilter);
+                ncLowpassFilter.connect(ncCompressor); ncCompressor.connect(destination);
+                dspNodes = [source, ncHighpassFilter, ncLowpassFilter, ncCompressor, destination];
+                processedOutgoingStream = new MediaStream([...destination.stream.getAudioTracks(), ...raw.getVideoTracks()]);
+            }
+        } catch (_) {
+            if (session !== active) { stopTracks(raw); return null; }
+            cleanupCallDSP(); processedOutgoingStream = raw;
+            showToast('অডিও ফিল্টার পাওয়া যায়নি; ডিভাইসের স্বাভাবিক অডিও চালু আছে।');
+        }
+        return processedOutgoingStream;
+    }
+    function syncCallUILayout() {
+        ncActiveBadge.style.display = isNoiseCancelEnabled ? 'inline-flex' : 'none';
+        menuNCStatus.textContent = isNoiseCancelEnabled ? 'ON' : 'OFF';
+        menuNCStatus.className = isNoiseCancelEnabled ? 'more-badge' : 'more-badge off';
+        menuCamStatus.textContent = currentFacingMode === 'user' ? 'Front' : 'Back';
+        camFacingBadge.textContent = currentFacingMode === 'user' ? '🤳 Front Cam' : '📷 Back Cam';
+        camFacingBadge.style.display = isVideoEnabled ? 'inline-flex' : 'none';
+        localVideo.classList.toggle('back-cam', !!screenShareStream || currentFacingMode !== 'user' || !isMirrorFrontCam);
+        menuMirrorStatus.textContent = isMirrorFrontCam ? 'ON' : 'OFF';
+        menuMirrorStatus.className = isMirrorFrontCam ? 'more-badge' : 'more-badge off';
+        [[waSpeakerBtn, isSpeakerOn], [waVideoBtn, isVideoEnabled], [waMuteBtn, isMuted], [waShareBtn, !!screenShareStream]]
+            .forEach(([button, enabled]) => { button.classList.toggle('active-toggle', enabled); button.setAttribute('aria-pressed', String(enabled)); });
+        localVideoWrapper.style.display = isCallActive && (isVideoEnabled || screenShareStream) && processedOutgoingStream ? 'block' : 'none';
+    }
+    async function safePlay(media) {
+        try { await media.play(); }
+        catch (_) { if (isCallActive && media === remoteAudio) showToast('অডিও চালু করতে কল স্ক্রিনে ট্যাপ করুন।'); }
+    }
+    function updateRemoteVideoVisibility() {
+        if (!session || !session.remote) return;
+        const tracks = session.remote.getVideoTracks();
+        const visible = tracks.some(track => track.readyState === 'live' && !track.muted) && session.remoteVideo !== false;
+        remoteVideo.style.display = visible ? 'block' : 'none';
+        waAvatarStage.style.display = visible ? 'none' : 'flex';
+    }
+    function attachRemoteStreamToUI(stream) {
+        if (!session) return;
+        if (remoteStreamDisposer) remoteStreamDisposer();
+        session.remote = stream;
+        remoteVideo.muted = true; remoteVideo.srcObject = stream;
+        remoteAudio.srcObject = stream; remoteAudio.volume = isSpeakerOn ? 1 : 0.25;
+        const trackListeners = [];
+        const checkVideoVisibility = () => updateRemoteVideoVisibility();
+        const bindTrack = track => {
+            ['mute', 'unmute', 'ended'].forEach(event => {
+                track.addEventListener(event, checkVideoVisibility);
+                trackListeners.push(() => track.removeEventListener(event, checkVideoVisibility));
+            });
+        };
+        stream.getTracks().forEach(bindTrack);
+        const added = event => { bindTrack(event.track); checkVideoVisibility(); };
+        stream.addEventListener('addtrack', added); stream.addEventListener('removetrack', checkVideoVisibility);
+        remoteStreamDisposer = () => {
+            stream.removeEventListener('addtrack', added); stream.removeEventListener('removetrack', checkVideoVisibility);
+            trackListeners.forEach(dispose => dispose());
+        };
+        checkVideoVisibility(); void safePlay(remoteVideo); void safePlay(remoteAudio);
+    }
+    callOverlay.addEventListener('click', e => {
+        if (!e.target.closest('#waMoreSheet') && !e.target.closest('#waMoreBtn')) setMoreVisible(false);
+        if (remoteAudio.srcObject && remoteAudio.paused) void safePlay(remoteAudio);
+        if (sharedAudioCtx && sharedAudioCtx.state === 'suspended') void sharedAudioCtx.resume().catch(() => {});
+    });
+    function startCallDurationTimer() {
+        if (!session) return;
+        if (!session.connectedAt) session.connectedAt = Date.now();
+        if (callTimerInterval) return;
+        waAvatarCircle.classList.remove('pulsing');
+        function updateTimerDisplay() {
+            if (!session || !session.connectedAt) return;
+            callSeconds = Math.max(0, Math.floor((Date.now() - session.connectedAt) / 1000));
+            const text = String(Math.floor(callSeconds / 60)).padStart(2, '0') + ':' + String(callSeconds % 60).padStart(2, '0');
+            callState.textContent = text; miniCallTimer.textContent = text;
+        }
+        updateTimerDisplay(); callTimerInterval = setInterval(updateTimerDisplay, 1000);
+    }
+    function stopCallDurationTimer() { clearInterval(callTimerInterval); callTimerInterval = null; }
+    function startCallTone(type = 'calling') {
+        stopCallTone();
+        try {
+            const ctx = getSharedAudioContext(); if (!ctx) return;
+            if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+            function playBeep() {
+                if (ctx.state !== 'running' || !session) return;
+                const osc1 = ctx.createOscillator(), osc2 = ctx.createOscillator(), gain = ctx.createGain();
+                const record = { osc1, osc2, gain }; toneNodes.add(record);
+                osc1.type = osc2.type = 'sine';
+                osc1.frequency.value = type === 'incoming' ? 523.25 : 425;
+                osc2.frequency.value = type === 'incoming' ? 659.25 : 450;
+                gain.gain.setValueAtTime(type === 'incoming' ? 0.12 : 0.06, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (type === 'incoming' ? 0.75 : 0.9));
+                osc1.connect(gain); osc2.connect(gain); gain.connect(ctx.destination);
+                osc2.onended = () => { osc1.disconnect(); osc2.disconnect(); gain.disconnect(); toneNodes.delete(record); };
+                osc1.start(); osc2.start(); osc1.stop(ctx.currentTime + 0.95); osc2.stop(ctx.currentTime + 0.95);
+                if (type === 'incoming' && navigator.vibrate) { try { navigator.vibrate([300, 150, 300]); } catch (_) {} }
+            }
+            playBeep(); ringtoneInterval = setInterval(playBeep, type === 'incoming' ? 1600 : 2500);
+        } catch (_) {}
+    }
+    function stopCallTone() {
+        clearInterval(ringtoneInterval); ringtoneInterval = null;
+        toneNodes.forEach(({ osc1, osc2, gain }) => {
+            try { osc1.stop(); } catch (_) {} try { osc2.stop(); } catch (_) {}
+            try { osc1.disconnect(); osc2.disconnect(); gain.disconnect(); } catch (_) {}
+        });
+        toneNodes.clear();
+        if (navigator.vibrate) { try { navigator.vibrate(0); } catch (_) {} }
+    }
+    function videoSender(call) {
+        if (!call || !call.peerConnection) return null;
+        const pc = call.peerConnection;
+        const direct = pc.getSenders().find(sender => sender.track && sender.track.kind === 'video');
+        if (direct) return direct;
+        if (pc.getTransceivers) {
+            const transceiver = pc.getTransceivers().find(item => item.receiver && item.receiver.track && item.receiver.track.kind === 'video' && !item.stopped);
+            if (transceiver) return transceiver.sender;
+        }
+        return null;
+    }
+    async function replacePeerVideoTrack(track) {
+        const active = session;
+        if (!active) return;
+        const sender = videoSender(currentCall);
+        if (sender) { await sender.replaceTrack(track || null); return; }
+        if (track && active.connectedAt && !dialMedia(active, true)) throw new Error('Video upgrade failed');
+    }
+    function setStreamVideo(stream, track) {
+        if (!stream) return;
+        stream.getVideoTracks().forEach(old => stream.removeTrack(old));
+        if (track) stream.addTrack(track);
+    }
+    async function captureCamera(facing, active) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
+            facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 }
+        } });
+        if (session !== active || destroyed) { stopTracks(stream); return null; }
+        return stream;
+    }
+    async function setCameraEnabled(enabled, facing = 'user') {
+        const active = session;
+        if (!active || !processedOutgoingStream || cameraBusy) return;
+        cameraBusy = true;
+        let captured = null;
+        const oldTracks = rawMicAndCamStream ? rawMicAndCamStream.getVideoTracks() : [];
+        try {
+            if (enabled) {
+                captured = await captureCamera(facing, active);
+                if (!captured || session !== active) return;
+                const track = captured.getVideoTracks()[0];
+                if (!track) throw new Error('No camera track');
+                setStreamVideo(rawMicAndCamStream, track); setStreamVideo(processedOutgoingStream, track);
+                if (!screenShareStream) await replacePeerVideoTrack(track);
+                if (session !== active) { stopTracks(captured); return; }
+                oldTracks.forEach(old => { if (old !== track) old.stop(); });
+                currentFacingMode = facing; isVideoEnabled = true;
+            } else {
+                if (!screenShareStream) await replacePeerVideoTrack(null);
+                if (session !== active) return;
+                setStreamVideo(rawMicAndCamStream, null);
+                if (!screenShareStream) setStreamVideo(processedOutgoingStream, null);
+                oldTracks.forEach(track => track.stop()); isVideoEnabled = false;
+            }
+            localVideo.srcObject = screenShareStream || rawMicAndCamStream;
+            void safePlay(localVideo); syncCallUILayout();
+            void sendFirebaseSignal(active.target, { type: 'camera_state', video: isVideoEnabled || !!screenShareStream }, active);
+        } catch (err) {
+            stopTracks(captured);
+            if (session === active) {
+                const old = oldTracks.find(track => track.readyState === 'live') || null;
+                setStreamVideo(rawMicAndCamStream, old);
+                if (!screenShareStream) {
+                    setStreamVideo(processedOutgoingStream, old);
+                    try { await replacePeerVideoTrack(old); } catch (_) {}
+                }
+                isVideoEnabled = !!old; syncCallUILayout(); permissionError(err);
+            }
+        } finally { cameraBusy = false; }
+    }
+    async function flipCameraFacingMode() {
+        const next = currentFacingMode === 'user' ? 'environment' : 'user';
+        if (!session || !isVideoEnabled) {
+            currentFacingMode = next; syncCallUILayout();
+            showToast(next === 'user' ? '🤳 Switched to Front Camera' : '📷 Switched to Back Camera'); return;
+        }
+        const active = session;
+        await setCameraEnabled(true, next);
+        if (session === active && currentFacingMode === next) showToast(next === 'user' ? '🤳 Switched to Front Camera' : '📷 Switched to Back Camera');
+    }
+    waVideoBtn.onclick = () => { void setCameraEnabled(!isVideoEnabled, 'user'); };
+    waSpeakerBtn.onclick = async () => {
+        isSpeakerOn = !isSpeakerOn;
+        try {
+            if (isSpeakerOn && navigator.mediaDevices && navigator.mediaDevices.selectAudioOutput && remoteAudio.setSinkId) {
+                const selected = await navigator.mediaDevices.selectAudioOutput();
+                if (session) await remoteAudio.setSinkId(selected.deviceId);
+            }
+            remoteAudio.volume = isSpeakerOn ? 1 : 0.25;
+        } catch (_) { showToast('অডিও আউটপুট নির্বাচন করা যায়নি; ভলিউম মোড ব্যবহার করা হচ্ছে।'); }
+        syncCallUILayout();
+        showToast(isSpeakerOn ? '🔊 Speaker ON' : '🔈 Earpiece / Low Volume Mode — ব্রাউজারে earpiece routing নিশ্চিত নয়।');
+    };
+    waMuteBtn.onclick = () => {
+        isMuted = !isMuted;
+        [rawMicAndCamStream, processedOutgoingStream].forEach(stream => {
+            if (stream) stream.getAudioTracks().forEach(track => { track.enabled = !isMuted; });
+        });
+        syncCallUILayout(); showToast(isMuted ? '🔇 Microphone Muted' : '🎙️ Microphone Unmuted');
+    };
+    function setMoreVisible(visible) {
+        waMoreSheet.style.display = visible ? 'block' : 'none';
+        waMoreBtn.setAttribute('aria-expanded', String(visible));
+    }
+    waMoreBtn.onclick = e => { e.stopPropagation(); setMoreVisible(waMoreSheet.style.display !== 'block'); };
+    menuToggleNC.onclick = () => {
+        isNoiseCancelEnabled = !isNoiseCancelEnabled;
+        if (ncHighpassFilter && ncLowpassFilter) {
+            ncHighpassFilter.frequency.value = isNoiseCancelEnabled ? 90 : 20;
+            ncLowpassFilter.frequency.value = isNoiseCancelEnabled ? 7200 : 18000;
+        }
+        if (rawMicAndCamStream) rawMicAndCamStream.getAudioTracks().forEach(track => {
+            if (track.applyConstraints) void track.applyConstraints({ noiseSuppression: isNoiseCancelEnabled,
+                echoCancellation: true, autoGainControl: true }).catch(() => showToast('ডিভাইসের noise suppression সেটিং বদলানো যায়নি।'));
+        });
+        syncCallUILayout(); showToast(isNoiseCancelEnabled ? '🛡️ Noise Cancellation Enabled' : 'Noise Cancellation Disabled');
+    };
+    menuFlipCam.onclick = () => { void flipCameraFacingMode(); setMoreVisible(false); };
+    menuToggleMirror.onclick = () => { isMirrorFrontCam = !isMirrorFrontCam; syncCallUILayout(); };
+    $('pipFlipBtn').onclick = e => { e.stopPropagation(); void flipCameraFacingMode(); };
+    $('topRightAddBtn').onclick = () => {
+        if (isVideoEnabled) void flipCameraFacingMode(); else showToast('Connected with: ' + activeRemoteTargetId);
+    };
+    async function stopScreenSharing() {
+        const active = session;
+        const screen = screenShareStream;
+        if (!screen) return;
+        screenShareStream = null;
+        screen.getTracks().forEach(track => { track.onended = null; }); stopTracks(screen);
+        const camera = isVideoEnabled && rawMicAndCamStream ? rawMicAndCamStream.getVideoTracks().find(track => track.readyState === 'live') : null;
+        setStreamVideo(processedOutgoingStream, camera || null);
+        if (active) {
+            try { await replacePeerVideoTrack(camera || null); } catch (err) { failure(err, 'ক্যামেরা ফিরিয়ে আনা যায়নি।'); }
+            if (session !== active) return;
+            localVideo.srcObject = rawMicAndCamStream; void safePlay(localVideo); syncCallUILayout();
+            void sendFirebaseSignal(active.target, { type: 'camera_state', video: !!camera }, active);
+        }
+    }
+    waShareBtn.onclick = async () => {
+        const active = session;
+        if (!active || !processedOutgoingStream || cameraBusy) return;
+        if (screenShareStream) { await stopScreenSharing(); return; }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { await flipCameraFacingMode(); return; }
+        cameraBusy = true;
+        let capture = null;
+        try {
+            capture = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+            if (session !== active) { stopTracks(capture); return; }
+            const track = capture.getVideoTracks()[0]; if (!track) throw new Error('No display track');
+            screenShareStream = capture;
+            setStreamVideo(processedOutgoingStream, track);
+            await replacePeerVideoTrack(track);
+            if (session !== active) { stopTracks(capture); return; }
+            localVideo.srcObject = capture; void safePlay(localVideo); syncCallUILayout();
+            track.onended = () => { if (screenShareStream === capture) void stopScreenSharing(); };
+            void sendFirebaseSignal(active.target, { type: 'camera_state', video: true }, active);
+            showToast('🖥️ Screen Sharing Active');
+        } catch (err) {
+            stopTracks(capture);
+            if (session === active) {
+                screenShareStream = null;
+                const camera = rawMicAndCamStream && rawMicAndCamStream.getVideoTracks()[0];
+                setStreamVideo(processedOutgoingStream, camera || null);
+                try { await replacePeerVideoTrack(camera || null); } catch (_) {}
+                syncCallUILayout();
+                if (err.name !== 'NotAllowedError') showToast('স্ক্রিন শেয়ার করা যায়নি। ক্যামেরা বদলাতে আবার চেষ্টা করুন।');
+            }
+        } finally { cameraBusy = false; }
+    };
+    $('minimizeCallBtn').onclick = () => {
+        if (!session) return;
+        callOverlay.style.display = 'none'; minimizedCallBar.style.display = 'flex'; minimizedCallBar.focus();
+    };
+    function restoreCallOverlay() {
+        if (!isCallActive) return;
+        minimizedCallBar.style.display = 'none'; callOverlay.style.display = 'flex';
+    }
+    minimizedCallBar.onclick = restoreCallOverlay;
+    function endCall(notifyRemote = true) {
+        const active = session;
+        if (active && notifyRemote) void sendFirebaseSignal(active.target, { type: 'end' }, active);
+        session = null; isCallActive = false; activeRemoteTargetId = ''; incomingSignalData = null;
+        stopCallTone(); stopCallDurationTimer(); clearTimeout(callTimeoutTimer); callTimeoutTimer = null;
+        if (active) {
+            recentlyEnded.set(active.id, Date.now());
+            while (recentlyEnded.size > 100) recentlyEnded.delete(recentlyEnded.keys().next().value);
+            active.timers.forEach(clearTimeout); active.timers.clear();
+            active.mediaDisposers.forEach(dispose => dispose()); active.mediaDisposers.clear();
+            active.pendingCalls.forEach(call => { try { call.close(); } catch (_) {} }); active.pendingCalls.clear();
+            active.secret = '';
+        }
+        const call = currentCall; currentCall = null;
+        if (call) { try { call.close(); } catch (_) {} }
+        if (remoteStreamDisposer) remoteStreamDisposer(); remoteStreamDisposer = null;
+        [rawMicAndCamStream, processedOutgoingStream, screenShareStream].forEach(stopTracks);
+        rawMicAndCamStream = processedOutgoingStream = screenShareStream = null;
+        cleanupCallDSP();
+        [localVideo, remoteVideo, remoteAudio].forEach(media => { media.pause(); media.srcObject = null; });
+        setMoreVisible(false); callOverlay.style.display = 'none'; minimizedCallBar.style.display = 'none';
+        localVideoWrapper.style.display = 'none'; waShareBtn.classList.remove('active-toggle');
+        acceptCallBtn.disabled = false; isVideoEnabled = false; isMuted = false;
+    }
+
+    /* Lifecycle, networking and viewport support. */
+    function handleOnline() {
+        showToast('ইন্টারনেট সংযোগ ফিরে এসেছে।');
+        void flushOutbox();
+        if (!peer || peer.destroyed) initializePeerEngine();
+        else if (peer.disconnected) { try { peer.reconnect(); } catch (_) { schedulePeerReconnect(); } }
+    }
+    function handleOffline() { showToast('অফলাইন — মেসেজ এনক্রিপ্ট করা কিউতে থাকবে।'); updateChatState(); }
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    function updateViewport() {
+        if (window.visualViewport) document.body.style.height = Math.round(window.visualViewport.height) + 'px';
+    }
+    if (window.visualViewport) {
+        visualViewport.addEventListener('resize', updateViewport);
+        updateViewport();
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') {
+            if (isRecording || isPointerDown) { isCancelled = true; stopRecording(); }
+        } else {
+            if (session && session.connectedAt) startCallDurationTimer();
+            decryptedRecords.forEach((_, id) => maybeWriteReceipt(id));
+            void flushOutbox();
+        }
+    });
+    let scrollReceiptTimer = null;
+    chatBox.addEventListener('scroll', () => {
+        if (scrollReceiptTimer) return;
+        scrollReceiptTimer = setTimeout(() => {
+            scrollReceiptTimer = null;
+            decryptedRecords.forEach((_, id) => maybeWriteReceipt(id));
+        }, 250);
+    }, { passive: true });
+    window.addEventListener('pagehide', event => {
+        endCall(true);
+        if (isRecording || isPointerDown) { isCancelled = true; stopRecording(); }
+        if (event.persisted) return;
+        destroyed = true;
+        ++renderGeneration;
+        clearTimeout(reconnectTimer); clearTimeout(retryTimer); clearTimeout(toastTimeout);
+        clearTimeout(placeholderTimer); clearTimeout(scrollReceiptTimer);
+        subscriptions.splice(0).forEach(unsubscribe => unsubscribe());
+        if (signalUnsubscribe) signalUnsubscribe();
+        Array.from(messageDisposers.keys()).forEach(disposeMessage);
+        cleanupAllChatAudio(); waveformCache.clear(); decryptedRecords.clear();
+        if (receiptObserver) receiptObserver.disconnect();
+        if (peer && !peer.destroyed) { try { peer.destroy(); } catch (_) {} }
+        if (sharedAudioCtx && sharedAudioCtx.state !== 'closed') void sharedAudioCtx.close().catch(() => {});
+        if (outboxDB) outboxDB.close();
+        if (window.visualViewport) visualViewport.removeEventListener('resize', updateViewport);
+        keyInput.value = ''; lastAppliedKey = '';
+    });
+    window.addEventListener('pageshow', event => { if (event.persisted) handleOnline(); });
+    async function bootstrap() {
+        if (!myDeviceId) {
+            showToast('নিরাপদ র‍্যান্ডম আইডি তৈরি করা যাচ্ছে না। আধুনিক ব্রাউজার ব্যবহার করুন।'); return;
+        }
+        initializeFirebase();
+        await openOutbox();
+        if (destroyed) return;
+        subscribeMessages(); attachSignalListener();
+        try { await loadTurnServers(); } catch (_) { showToast('TURN credentials পাওয়া যায়নি; কিছু নেটওয়ার্কে কল নাও চলতে পারে।'); }
+        if (destroyed) return;
+        initializePeerEngine(); scheduleRenderAll(); updateActionIconState();
+        void flushOutbox();
+        if (!window.isSecureContext || !window.crypto || !crypto.subtle) {
+            showToast('নতুন মেসেজ ও মিডিয়া অনুমতির জন্য HTTPS প্রয়োজন।');
+        }
+        if (needsIdentity) {
+            safeStorageSet('chat_device_id', myDeviceId);
+            await changeUserId(true);
+        }
+    }
+    void bootstrap().catch(err => failure(err, 'অ্যাপ চালু করা যায়নি। পেজ রিলোড করে আবার চেষ্টা করুন।'));
+})();
+</script>
+</body>
+</html>
